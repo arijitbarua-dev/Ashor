@@ -2,15 +2,60 @@
 "use client";
 
 import Image from "next/image";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
+import { authClient, signIn } from "@/lib/auth-client";
+import { getOverviewPathByRole } from "@/lib/role-redirect";
 
 export default function LogInPage() {
+    const router = useRouter();
     const [email, setEmail] = useState("nusrat@example.com");
     const [password, setPassword] = useState("password123");
+    const [loading, setLoading] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+
+    const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+        e.preventDefault();
+        setError(null);
+        setLoading(true);
+
+        try {
+            const { data, error: signInError } = await signIn.email({
+                email,
+                password,
+            });
+
+            if (signInError) {
+                setError(signInError.message ?? "Invalid email or password.");
+                return;
+            }
+
+            let role = (data?.user as { role?: string | null } | undefined)?.role;
+            if (!role) {
+                const sessionRes = await authClient.getSession();
+                role = (sessionRes.data?.user as { role?: string | null } | undefined)?.role;
+            }
+
+            router.push(getOverviewPathByRole(role));
+            router.refresh();
+        } catch {
+            setError("Something went wrong. Please try again.");
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const handleGoogleSignIn = async () => {
+        setError(null);
+        await signIn.social({
+            provider: "google",
+            callbackURL: "/auth-redirect",
+        });
+    };
 
     return (
         <div className="relative min-h-screen w-full overflow-hidden bg-white">
@@ -68,6 +113,7 @@ export default function LogInPage() {
                         <Button
                             type="button"
                             variant="outline"
+                            onClick={handleGoogleSignIn}
                             className="h-11 w-full border border-[#B8C9C9] bg-white text-sm font-semibold text-[#071414] hover:bg-gray-50"
                         >
                             <svg
@@ -110,10 +156,7 @@ export default function LogInPage() {
                         {/* LOGIN FORM */}
                         <form
                             className="space-y-4"
-                            onSubmit={(e) => {
-                                e.preventDefault();
-                                console.log({ email, password });
-                            }}
+                            onSubmit={handleSubmit}
                         >
 
                             {/* EMAIL */}
@@ -170,12 +213,19 @@ export default function LogInPage() {
                                 </a>
                             </div>
 
+                            {error && (
+                                <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+                                    {error}
+                                </p>
+                            )}
+
                             {/* LOGIN BUTTON */}
                             <Button
                                 type="submit"
-                                className="h-12 w-full rounded-lg bg-[#020D0C] text-sm font-semibold text-white hover:bg-[#12494B]"
+                                disabled={loading}
+                                className="h-12 w-full rounded-lg bg-[#020D0C] text-sm font-semibold text-white hover:bg-[#12494B] disabled:opacity-60"
                             >
-                                Log in
+                                {loading ? "Logging in..." : "Log in"}
                             </Button>
                         </form>
 
@@ -183,7 +233,7 @@ export default function LogInPage() {
                         <p className="mt-5 text-center text-sm text-[#071414]">
                             New here?{" "}
                             <a
-                                href="/register"
+                                href="/signup"
                                 className="font-semibold text-[#12494B] underline underline-offset-2"
                             >
                                 Create an account

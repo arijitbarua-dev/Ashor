@@ -2,34 +2,62 @@
 "use client";
 
 import Image from "next/image";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { AlertTriangle } from "lucide-react";
+import { signIn, signUp } from "@/lib/auth-client";
 
 export default function SignUpPage() {
+    const router = useRouter();
     const [accountType, setAccountType] = useState<"attendee" | "organizer">("attendee");
     const [fullName, setFullName] = useState("Nusrat Jahan");
     const [email, setEmail] = useState("nusrat@example.com");
     const [password, setPassword] = useState("12345");
     const [submitted, setSubmitted] = useState(false);
+    const [loading, setLoading] = useState(false);
+    const [error, setError] = useState<string | null>(null);
 
     const passwordValid =
         password.length >= 8 && /\d/.test(password);
 
-    const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+    const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
         e.preventDefault();
         setSubmitted(true);
+        setError(null);
 
         if (!passwordValid) return;
 
-        console.log({
-            accountType,
-            fullName,
-            email,
-            password,
+        setLoading(true);
+        try {
+            const { error: signUpError } = await signUp.email({
+                email,
+                password,
+                name: fullName,
+                role: accountType,
+            });
+
+            if (signUpError) {
+                setError(signUpError.message ?? "Could not create account.");
+                return;
+            }
+
+            router.push("/login");
+        } catch {
+            setError("Something went wrong. Please try again.");
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const handleGoogleSignUp = async () => {
+        setError(null);
+        await signIn.social({
+            provider: "google",
+            callbackURL: "/auth-redirect",
         });
     };
 
@@ -225,12 +253,19 @@ export default function SignUpPage() {
                                 )}
                             </div>
 
+                            {error && (
+                                <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+                                    {error}
+                                </p>
+                            )}
+
                             {/* CREATE ACCOUNT BUTTON */}
                             <Button
                                 type="submit"
-                                className="h-12 w-full rounded-lg bg-[#020D0C] text-sm font-semibold text-white hover:bg-[#12494B]"
+                                disabled={loading}
+                                className="h-12 w-full rounded-lg bg-[#020D0C] text-sm font-semibold text-white hover:bg-[#12494B] disabled:opacity-60"
                             >
-                                Create account
+                                {loading ? "Creating account..." : "Create account"}
                             </Button>
 
                         </form>
@@ -250,6 +285,7 @@ export default function SignUpPage() {
                         <Button
                             type="button"
                             variant="outline"
+                            onClick={handleGoogleSignUp}
                             className="h-11 w-full border border-[#B8C9C9] bg-white text-sm font-semibold text-[#071414] hover:bg-gray-50"
                         >
                             <svg
