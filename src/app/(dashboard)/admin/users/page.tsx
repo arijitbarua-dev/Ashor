@@ -1,146 +1,99 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Check, ChevronDown, ChevronRight, Lock, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { KpiCard } from "@/app/components/dashboard/overview-shared";
 import { cn } from "@/lib/utils";
+import { useSession } from "@/lib/auth-client";
+import {
+  getAdminUsersAction,
+  updateAdminUserAction,
+  type AdminUserRecord,
+  type AdminUsersResponse,
+} from "@/lib/actions/dashboard";
 
-type RoleName = "Attendee" | "Organizer" | "Admin";
-type AccountStatus = "Active" | "Blocked";
-
-interface AdminUserRow {
-  id: string;
-  initials: string;
-  name: string;
-  email: string;
-  role: RoleName;
-  activity: string;
-  joined: string;
-  status: AccountStatus;
-  isSelf?: boolean;
+function getInitials(name: string): string {
+  const parts = (name || "U").trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 }
 
-const INITIAL_USERS: AdminUserRow[] = [
-  {
-    id: "u1",
-    initials: "NJ",
-    name: "Nusrat Jahan",
-    email: "nusrat@example.com",
-    role: "Attendee",
-    activity: "5 bookings",
-    joined: "12 Nov 2026",
-    status: "Active",
-  },
-  {
-    id: "u2",
-    initials: "TA",
-    name: "Tanvir Ahmed",
-    email: "tanvir@example.com",
-    role: "Organizer",
-    activity: "5 events",
-    joined: "3 Sep 2026",
-    status: "Active",
-  },
-  {
-    id: "u3",
-    initials: "FK",
-    name: "Farhana Karim",
-    email: "farhana@example.com",
-    role: "Admin",
-    activity: "You",
-    joined: "1 Jul 2026",
-    status: "Active",
-    isSelf: true,
-  },
-  {
-    id: "u4",
-    initials: "IH",
-    name: "Imran Hossain",
-    email: "imran@example.com",
-    role: "Attendee",
-    activity: "2 bookings",
-    joined: "20 Dec 2026",
-    status: "Active",
-  },
-  {
-    id: "u5",
-    initials: "SI",
-    name: "Sadia Islam",
-    email: "sadia@example.com",
-    role: "Attendee",
-    activity: "9 bookings",
-    joined: "18 Oct 2026",
-    status: "Active",
-  },
-  {
-    id: "u6",
-    initials: "KR",
-    name: "Kamrul Rahman",
-    email: "kamrul@example.com",
-    role: "Organizer",
-    activity: "1 event",
-    joined: "9 Oct 2026",
-    status: "Blocked",
-  },
-  {
-    id: "u7",
-    initials: "MB",
-    name: "Mitu Barua",
-    email: "mitu@example.com",
-    role: "Attendee",
-    activity: "4 bookings",
-    joined: "27 Aug 2026",
-    status: "Active",
-  },
-  {
-    id: "u8",
-    initials: "RD",
-    name: "Rupa Das",
-    email: "rupa@example.com",
-    role: "Organizer",
-    activity: "11 events",
-    joined: "15 Jul 2026",
-    status: "Active",
-  },
-];
-
 export default function UsersPage() {
-  const [users, setUsers] = useState<AdminUserRow[]>(INITIAL_USERS);
+  const { data: session } = useSession();
+  const [usersData, setUsersData] = useState<AdminUsersResponse>({
+    users: [],
+    stats: { attendees: 0, organizers: 0, admins: 0, blocked: 0, total: 0 },
+  });
+  const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState("All roles");
   const [statusFilter, setStatusFilter] = useState("Active and blocked");
   const [currentPage, setCurrentPage] = useState(1);
 
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      setLoading(true);
+      const res = await getAdminUsersAction();
+      if (!cancelled) {
+        setUsersData(res);
+        setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const filteredUsers = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return users.filter((u) => {
+    return usersData.users.filter((u) => {
       const matchesSearch =
         !q ||
         u.name.toLowerCase().includes(q) ||
         u.email.toLowerCase().includes(q);
-      const matchesRole = roleFilter === "All roles" || u.role === roleFilter;
+      const matchesRole =
+        roleFilter === "All roles" ||
+        u.role.toLowerCase() === roleFilter.toLowerCase();
       const matchesStatus =
         statusFilter === "Active and blocked" || u.status === statusFilter;
       return matchesSearch && matchesRole && matchesStatus;
     });
-  }, [users, search, roleFilter, statusFilter]);
+  }, [usersData.users, search, roleFilter, statusFilter]);
 
-  const handleRoleChange = (id: string, nextRole: RoleName) => {
-    setUsers((prev) =>
-      prev.map((u) => (u.id === id ? { ...u, role: nextRole } : u))
-    );
+  const handleRoleChange = async (
+    id: string,
+    nextRole: AdminUserRecord["role"]
+  ) => {
+    const res = await updateAdminUserAction(id, { role: nextRole });
+    if (res.error) return;
+    setUsersData((prev) => ({
+      ...prev,
+      users: prev.users.map((u) =>
+        u._id === id ? { ...u, role: nextRole } : u
+      ),
+    }));
   };
 
-  const handleToggleBlock = (id: string) => {
-    setUsers((prev) =>
-      prev.map((u) =>
-        u.id === id
-          ? { ...u, status: u.status === "Active" ? "Blocked" : "Active" }
-          : u
-      )
-    );
+  const handleToggleBlock = async (user: AdminUserRecord) => {
+    const nextStatus = user.status === "Active" ? "Blocked" : "Active";
+    const res = await updateAdminUserAction(user._id, { status: nextStatus });
+    if (res.error) return;
+    setUsersData((prev) => ({
+      ...prev,
+      users: prev.users.map((u) =>
+        u._id === user._id ? { ...u, status: nextStatus } : u
+      ),
+      stats: {
+        ...prev.stats,
+        blocked:
+          nextStatus === "Blocked"
+            ? prev.stats.blocked + 1
+            : Math.max(0, prev.stats.blocked - 1),
+      },
+    }));
   };
 
   return (
@@ -158,16 +111,24 @@ export default function UsersPage() {
 
       {/* KPI CARDS */}
       <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <KpiCard label="Attendees" value="1,213" subtext="Buy tickets" />
+        <KpiCard
+          label="Attendees"
+          value={loading ? "..." : usersData.stats.attendees.toLocaleString()}
+          subtext="Buy tickets"
+        />
         <KpiCard
           label="Organizers"
-          value="68"
+          value={loading ? "..." : usersData.stats.organizers.toLocaleString()}
           subtext="Create events and approve bookings"
         />
-        <KpiCard label="Admins" value="3" subtext="Manage the platform" />
+        <KpiCard
+          label="Admins"
+          value={loading ? "..." : usersData.stats.admins.toLocaleString()}
+          subtext="Manage the platform"
+        />
         <KpiCard
           label="Blocked"
-          value="7"
+          value={loading ? "..." : usersData.stats.blocked.toLocaleString()}
           subtext="Can't log in or call the API"
         />
       </div>
@@ -193,9 +154,9 @@ export default function UsersPage() {
               className="h-10 w-full appearance-none rounded-lg border border-[#D5E0E0] bg-white pr-9 pl-3.5 text-sm font-medium text-[#071414] outline-none focus:border-[#12494B] sm:w-40"
             >
               <option value="All roles">All roles</option>
-              <option value="Attendee">Attendee</option>
-              <option value="Organizer">Organizer</option>
-              <option value="Admin">Admin</option>
+              <option value="attendee">Attendee</option>
+              <option value="organizer">Organizer</option>
+              <option value="admin">Admin</option>
             </select>
             <ChevronDown className="pointer-events-none absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2 text-[#5F7373]" />
           </div>
@@ -230,93 +191,132 @@ export default function UsersPage() {
             </tr>
           </thead>
           <tbody className="divide-y divide-[#E5ECEC] text-sm">
-            {filteredUsers.map((user) => (
-              <tr key={user.id} className="bg-white hover:bg-[#FAFDFD]">
-                <td className="px-4 py-3.5">
-                  <div className="flex items-center gap-3">
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#D8EAE9] text-xs font-bold text-[#12494B]">
-                      {user.initials}
-                    </div>
-                    <div>
-                      <p className="font-semibold text-[#071414]">
-                        {user.name}
-                      </p>
-                      <p className="text-xs text-[#6B7F7F]">{user.email}</p>
-                    </div>
-                  </div>
-                </td>
-                <td className="px-4 py-3.5">
-                  <div className="relative w-32">
-                    <select
-                      aria-label={`Role for ${user.name}`}
-                      disabled={user.isSelf}
-                      value={user.role}
-                      onChange={(e) =>
-                        handleRoleChange(user.id, e.target.value as RoleName)
-                      }
-                      className={cn(
-                        "h-9 w-full appearance-none rounded-lg border border-[#D5E0E0] bg-white pr-8 pl-3 text-xs font-medium outline-none focus:border-[#12494B]",
-                        user.isSelf
-                          ? "cursor-not-allowed bg-[#F7FAFA] text-[#8FA3A3]"
-                          : "text-[#071414]"
-                      )}
-                    >
-                      <option value="Attendee">Attendee</option>
-                      <option value="Organizer">Organizer</option>
-                      <option value="Admin">Admin</option>
-                    </select>
-                    <ChevronDown className="pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[#5F7373]" />
-                  </div>
-                </td>
-                <td className="px-4 py-3.5 text-sm text-[#3E5252]">
-                  {user.activity}
-                </td>
-                <td className="px-4 py-3.5 text-sm text-[#3E5252]">
-                  {user.joined}
-                </td>
-                <td className="px-4 py-3.5">
-                  {user.status === "Active" ? (
-                    <span className="inline-flex items-center gap-1.5 rounded-full border border-[#D4E8A8] bg-[#EDF5D9] px-2.5 py-0.5 text-xs font-medium text-[#4E6D13]">
-                      <Check className="h-3 w-3" />
-                      Active
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1.5 rounded-full border border-[#F2C6C6] bg-[#FDF1F1] px-2.5 py-0.5 text-xs font-medium text-[#B83232]">
-                      <Lock className="h-3 w-3" />
-                      Blocked
-                    </span>
-                  )}
-                </td>
-                <td className="px-4 py-3.5 text-right">
-                  {user.isSelf ? (
-                    <span className="text-xs font-medium text-[#7E9292]">
-                      Your account
-                    </span>
-                  ) : user.status === "Active" ? (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      onClick={() => handleToggleBlock(user.id)}
-                      className="h-8 gap-1.5 rounded-lg border-[#E8B4B4] bg-white px-3 text-xs font-semibold text-[#C24141] hover:bg-red-50"
-                    >
-                      <Lock className="h-3 w-3" />
-                      Block
-                    </Button>
-                  ) : (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      onClick={() => handleToggleBlock(user.id)}
-                      className="h-8 rounded-lg border-[#D5E0E0] bg-white px-3 text-xs font-semibold text-[#071414] hover:bg-gray-50"
-                    >
-                      Unblock
-                    </Button>
-                  )}
+            {loading && (
+              <tr>
+                <td
+                  colSpan={6}
+                  className="px-4 py-8 text-center text-sm text-[#6B7F7F]"
+                >
+                  Loading users...
                 </td>
               </tr>
-            ))}
+            )}
+
+            {!loading &&
+              filteredUsers.map((user) => {
+                const isSelf =
+                  Boolean(session?.user?.email) &&
+                  user.email === session?.user?.email;
+                const joinedDate = user.createdAt
+                  ? new Date(user.createdAt).toLocaleDateString("en-GB", {
+                      day: "numeric",
+                      month: "short",
+                      year: "numeric",
+                    })
+                  : "—";
+
+                return (
+                  <tr key={user._id} className="bg-white hover:bg-[#FAFDFD]">
+                    <td className="px-4 py-3.5">
+                      <div className="flex items-center gap-3">
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#D8EAE9] text-xs font-bold text-[#12494B]">
+                          {getInitials(user.name)}
+                        </div>
+                        <div>
+                          <p className="font-semibold text-[#071414]">
+                            {user.name}
+                          </p>
+                          <p className="text-xs text-[#6B7F7F]">{user.email}</p>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="px-4 py-3.5">
+                      <div className="relative w-32">
+                        <select
+                          aria-label={`Role for ${user.name}`}
+                          disabled={isSelf}
+                          value={user.role}
+                          onChange={(e) =>
+                            handleRoleChange(
+                              user._id,
+                              e.target.value as AdminUserRecord["role"]
+                            )
+                          }
+                          className={cn(
+                            "h-9 w-full appearance-none rounded-lg border border-[#D5E0E0] bg-white pr-8 pl-3 text-xs font-medium capitalize outline-none focus:border-[#12494B]",
+                            isSelf
+                              ? "cursor-not-allowed bg-[#F7FAFA] text-[#8FA3A3]"
+                              : "text-[#071414]"
+                          )}
+                        >
+                          <option value="attendee">Attendee</option>
+                          <option value="organizer">Organizer</option>
+                          <option value="admin">Admin</option>
+                        </select>
+                        <ChevronDown className="pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[#5F7373]" />
+                      </div>
+                    </td>
+                    <td className="px-4 py-3.5 text-sm text-[#3E5252]">
+                      {isSelf ? "You" : user.activity}
+                    </td>
+                    <td className="px-4 py-3.5 text-sm text-[#3E5252]">
+                      {joinedDate}
+                    </td>
+                    <td className="px-4 py-3.5">
+                      {user.status === "Active" ? (
+                        <span className="inline-flex items-center gap-1.5 rounded-full border border-[#D4E8A8] bg-[#EDF5D9] px-2.5 py-0.5 text-xs font-medium text-[#4E6D13]">
+                          <Check className="h-3 w-3" />
+                          Active
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1.5 rounded-full border border-[#F2C6C6] bg-[#FDF1F1] px-2.5 py-0.5 text-xs font-medium text-[#B83232]">
+                          <Lock className="h-3 w-3" />
+                          Blocked
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3.5 text-right">
+                      {isSelf ? (
+                        <span className="text-xs font-medium text-[#7E9292]">
+                          Your account
+                        </span>
+                      ) : user.status === "Active" ? (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => handleToggleBlock(user)}
+                          className="h-8 gap-1.5 rounded-lg border-[#E8B4B4] bg-white px-3 text-xs font-semibold text-[#C24141] hover:bg-red-50"
+                        >
+                          <Lock className="h-3 w-3" />
+                          Block
+                        </Button>
+                      ) : (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => handleToggleBlock(user)}
+                          className="h-8 rounded-lg border-[#D5E0E0] bg-white px-3 text-xs font-semibold text-[#071414] hover:bg-gray-50"
+                        >
+                          Unblock
+                        </Button>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+
+            {!loading && filteredUsers.length === 0 && (
+              <tr>
+                <td
+                  colSpan={6}
+                  className="px-4 py-8 text-center text-sm text-[#6B7F7F]"
+                >
+                  No users found.
+                </td>
+              </tr>
+            )}
           </tbody>
         </table>
       </div>
@@ -324,11 +324,12 @@ export default function UsersPage() {
       {/* FOOTER PAGINATION */}
       <div className="mt-4 flex flex-col items-center justify-between gap-3 sm:flex-row">
         <p className="text-xs text-[#5F7373]">
-          Showing 1 to {filteredUsers.length} of 1,284 users
+          Showing {filteredUsers.length === 0 ? 0 : 1} to {filteredUsers.length}{" "}
+          of {usersData.stats.total} users
         </p>
 
         <div className="flex items-center gap-1.5">
-          {[1, 2, 3, 4].map((page) => (
+          {[1].map((page) => (
             <button
               key={page}
               type="button"
@@ -345,8 +346,8 @@ export default function UsersPage() {
           ))}
           <button
             type="button"
-            onClick={() => setCurrentPage((p) => Math.min(4, p + 1))}
-            className="flex h-9 cursor-pointer items-center gap-1 rounded-lg border border-[#D5E0E0] bg-white px-3 text-xs font-semibold text-[#071414] hover:bg-gray-50"
+            disabled
+            className="flex h-9 items-center gap-1 rounded-lg border border-[#D5E0E0] bg-white px-3 text-xs font-semibold text-[#8FA3A3]"
           >
             Next
             <ChevronRight className="h-3.5 w-3.5" />

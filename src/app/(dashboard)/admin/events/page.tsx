@@ -1,144 +1,17 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Check, ChevronDown, ChevronRight, Clock, Search, Ticket, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { EventThumbnail, type EventArtworkKind } from "@/app/components/dashboard/overview-shared";
 import { cn } from "@/lib/utils";
+import {
+  getAdminEventsAction,
+  updateEventAction,
+  type EventRecord,
+} from "@/lib/actions/events";
 
-type AdminEventStatus = "In review" | "Live" | "Sold out" | "Rejected" | "Taken down";
-
-type ExtendedArtwork = EventArtworkKind | "deadpan" | "lantern" | "builders";
-
-interface AdminEventRow {
-  id: string;
-  name: string;
-  organizer: string;
-  category: string;
-  dateAndCity: string;
-  seats: string;
-  sold: string;
-  status: AdminEventStatus;
-  artwork: ExtendedArtwork;
-}
-
-const INITIAL_EVENTS: AdminEventRow[] = [
-  {
-    id: "spring-jam",
-    name: "Spring Jam",
-    organizer: "Northbound Live",
-    category: "Concert",
-    dateAndCity: "26 Feb 2027, Dhaka",
-    seats: "1,500",
-    sold: "0",
-    status: "In review",
-    artwork: "spring-jam",
-  },
-  {
-    id: "block-print-sunday",
-    name: "Block Print Sunday",
-    organizer: "Mati Studio",
-    category: "Workshop",
-    dateAndCity: "14 Feb 2027, Dhaka",
-    seats: "24",
-    sold: "0",
-    status: "In review",
-    artwork: "clay-pot",
-  },
-  {
-    id: "harbour-shorts",
-    name: "Harbour Shorts",
-    organizer: "Cine Commons",
-    category: "Festival",
-    dateAndCity: "20 Feb 2027, Chattogram",
-    seats: "180",
-    sold: "0",
-    status: "In review",
-    artwork: "harbour-shorts",
-  },
-  {
-    id: "winter-frequencies",
-    name: "Winter Frequencies",
-    organizer: "Northbound Live",
-    category: "Concert",
-    dateAndCity: "15 Jan 2027, Dhaka",
-    seats: "600",
-    sold: "514",
-    status: "Live",
-    artwork: "winter-frequencies",
-  },
-  {
-    id: "deadpan-district",
-    name: "Deadpan District",
-    organizer: "Deadpan Collective",
-    category: "Stand-up",
-    dateAndCity: "7 Jan 2027, Dhaka",
-    seats: "120",
-    sold: "111",
-    status: "Live",
-    artwork: "deadpan",
-  },
-  {
-    id: "lantern-qawwali-night",
-    name: "Lantern Qawwali Night",
-    organizer: "Northbound Live",
-    category: "Concert",
-    dateAndCity: "21 Jan 2027, Chattogram",
-    seats: "300",
-    sold: "300",
-    status: "Sold out",
-    artwork: "lantern",
-  },
-  {
-    id: "builders-summit-2027",
-    name: "Builders Summit 2027",
-    organizer: "Builders Forum",
-    category: "Conference",
-    dateAndCity: "6 Feb 2027, Dhaka",
-    seats: "900",
-    sold: "470",
-    status: "Live",
-    artwork: "builders",
-  },
-];
-
-function AdminEventThumb({ kind }: { kind: ExtendedArtwork }) {
-  if (kind === "deadpan") {
-    return (
-      <svg viewBox="0 0 40 40" className="h-10 w-10 shrink-0 rounded-lg" aria-hidden="true">
-        <rect width="40" height="40" rx="8" fill="#FDE68A" />
-        <path d="M12 36L28 16L36 22L22 36Z" fill="#0D2627" />
-        <circle cx="24" cy="15" r="5.5" fill="#F06B47" />
-        <rect x="21" y="13" width="6" height="2" rx="1" fill="#0D2627" />
-      </svg>
-    );
-  }
-  if (kind === "lantern") {
-    return (
-      <svg viewBox="0 0 40 40" className="h-10 w-10 shrink-0 rounded-lg" aria-hidden="true">
-        <rect width="40" height="40" rx="8" fill="#1E1B4B" />
-        <rect x="13" y="11" width="14" height="19" rx="5" fill="#F59E0B" />
-        <rect x="16" y="14" width="8" height="13" rx="3" fill="#FEF3C7" />
-        <path d="M20 4V11" stroke="#F59E0B" strokeWidth="2" />
-      </svg>
-    );
-  }
-  if (kind === "builders") {
-    return (
-      <svg viewBox="0 0 40 40" className="h-10 w-10 shrink-0 rounded-lg" aria-hidden="true">
-        <rect width="40" height="40" rx="8" fill="#1E1B4B" />
-        <rect x="6" y="8" width="13" height="10" rx="2" fill="#6366F1" />
-        <rect x="21" y="8" width="13" height="10" rx="2" fill="#A9DF32" />
-        <rect x="6" y="21" width="13" height="11" rx="2" fill="#38BDF8" />
-        <rect x="21" y="21" width="13" height="11" rx="2" fill="#F472B6" />
-      </svg>
-    );
-  }
-  return <EventThumbnail kind={kind} />;
-}
-
-function AdminEventStatusBadge({ status }: { status: AdminEventStatus }) {
+function AdminEventStatusBadge({ status }: { status: EventRecord["status"] }) {
   switch (status) {
     case "In review":
       return (
@@ -161,8 +34,7 @@ function AdminEventStatusBadge({ status }: { status: AdminEventStatus }) {
           Sold out
         </span>
       );
-    case "Rejected":
-    case "Taken down":
+    default:
       return (
         <span className="inline-flex items-center gap-1.5 rounded-full border border-[#F2C6C6] bg-[#FDF1F1] px-2.5 py-0.5 text-xs font-medium text-[#B83232]">
           <X className="h-3 w-3" />
@@ -173,11 +45,27 @@ function AdminEventStatusBadge({ status }: { status: AdminEventStatus }) {
 }
 
 export default function EventsPage() {
-  const [events, setEvents] = useState<AdminEventRow[]>(INITIAL_EVENTS);
+  const [events, setEvents] = useState<EventRecord[]>([]);
+  const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("All categories");
   const [statusFilter, setStatusFilter] = useState("All statuses");
   const [currentPage, setCurrentPage] = useState(1);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      setLoading(true);
+      const data = await getAdminEventsAction();
+      if (!cancelled) {
+        setEvents(data);
+        setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const filteredEvents = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -185,7 +73,7 @@ export default function EventsPage() {
       const matchesSearch =
         !q ||
         ev.name.toLowerCase().includes(q) ||
-        ev.organizer.toLowerCase().includes(q);
+        ev.organizerName.toLowerCase().includes(q);
       const matchesCategory =
         categoryFilter === "All categories" || ev.category === categoryFilter;
       const matchesStatus =
@@ -194,9 +82,14 @@ export default function EventsPage() {
     });
   }, [events, search, categoryFilter, statusFilter]);
 
-  const handleStatusChange = (id: string, nextStatus: AdminEventStatus) => {
+  const handleStatusChange = async (
+    id: string,
+    nextStatus: EventRecord["status"]
+  ) => {
+    const res = await updateEventAction(id, { status: nextStatus });
+    if (res.error) return;
     setEvents((prev) =>
-      prev.map((ev) => (ev.id === id ? { ...ev, status: nextStatus } : ev))
+      prev.map((ev) => (ev._id === id ? { ...ev, status: nextStatus } : ev))
     );
   };
 
@@ -234,10 +127,11 @@ export default function EventsPage() {
             >
               <option value="All categories">All categories</option>
               <option value="Concert">Concert</option>
-              <option value="Workshop">Workshop</option>
               <option value="Festival">Festival</option>
-              <option value="Stand-up">Stand-up</option>
               <option value="Conference">Conference</option>
+              <option value="Sports">Sports</option>
+              <option value="Workshop">Workshop</option>
+              <option value="Stand-up">Stand-up</option>
             </select>
             <ChevronDown className="pointer-events-none absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2 text-[#5F7373]" />
           </div>
@@ -275,72 +169,105 @@ export default function EventsPage() {
             </tr>
           </thead>
           <tbody className="divide-y divide-[#E5ECEC] text-sm">
-            {filteredEvents.map((event) => (
-              <tr key={event.id} className="bg-white hover:bg-[#FAFDFD]">
-                <td className="px-4 py-3.5">
-                  <div className="flex items-center gap-3">
-                    <AdminEventThumb kind={event.artwork} />
-                    <div>
-                      <p className="font-semibold text-[#071414]">
-                        {event.name}
-                      </p>
-                      <p className="text-xs text-[#6B7F7F]">
-                        {event.organizer}
-                      </p>
-                    </div>
-                  </div>
-                </td>
-                <td className="px-4 py-3.5 text-sm text-[#3E5252]">
-                  {event.dateAndCity}
-                </td>
-                <td className="px-4 py-3.5 text-sm font-medium text-[#071414]">
-                  {event.seats}
-                </td>
-                <td className="px-4 py-3.5 text-sm font-medium text-[#071414]">
-                  {event.sold}
-                </td>
-                <td className="px-4 py-3.5">
-                  <AdminEventStatusBadge status={event.status} />
-                </td>
-                <td className="px-4 py-3.5 text-right">
-                  {event.status === "In review" ? (
-                    <div className="inline-flex items-center gap-2">
-                      <Button
-                        type="button"
-                        size="sm"
-                        onClick={() => handleStatusChange(event.id, "Live")}
-                        className="h-8 rounded-lg bg-[#12494B] px-3.5 text-xs font-semibold text-white hover:bg-[#0D3739]"
-                      >
-                        Approve
-                      </Button>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        onClick={() => handleStatusChange(event.id, "Rejected")}
-                        className="h-8 rounded-lg border-[#E8B4B4] bg-white px-3.5 text-xs font-semibold text-[#C24141] hover:bg-red-50"
-                      >
-                        Reject
-                      </Button>
-                    </div>
-                  ) : (
-                    (event.status === "Live" || event.status === "Sold out") && (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        onClick={() =>
-                          handleStatusChange(event.id, "Taken down")
-                        }
-                        className="h-8 rounded-lg border-[#E8B4B4] bg-white px-3.5 text-xs font-semibold text-[#C24141] hover:bg-red-50"
-                      >
-                        Take down
-                      </Button>
-                    )
-                  )}
+            {loading && (
+              <tr>
+                <td
+                  colSpan={6}
+                  className="px-4 py-8 text-center text-sm text-[#6B7F7F]"
+                >
+                  Loading events...
                 </td>
               </tr>
-            ))}
+            )}
+
+            {!loading &&
+              filteredEvents.map((event) => (
+                <tr key={event._id} className="bg-white hover:bg-[#FAFDFD]">
+                  <td className="px-4 py-3.5">
+                    <div className="flex items-center gap-3">
+                      {event.posterUrl ? (
+                        <img
+                          src={event.posterUrl}
+                          alt={event.name}
+                          className="h-10 w-10 shrink-0 rounded-lg object-cover"
+                        />
+                      ) : (
+                        <div className="h-10 w-10 shrink-0 rounded-lg bg-[#EDF5D9]" />
+                      )}
+                      <div>
+                        <p className="font-semibold text-[#071414]">
+                          {event.name}
+                        </p>
+                        <p className="text-xs text-[#6B7F7F]">
+                          {event.organizerName}
+                        </p>
+                      </div>
+                    </div>
+                  </td>
+                  <td className="px-4 py-3.5 text-sm text-[#3E5252]">
+                    {event.date}, {event.city}
+                  </td>
+                  <td className="px-4 py-3.5 text-sm font-medium text-[#071414]">
+                    {event.totalSeats.toLocaleString()}
+                  </td>
+                  <td className="px-4 py-3.5 text-sm font-medium text-[#071414]">
+                    {event.soldSeats.toLocaleString()}
+                  </td>
+                  <td className="px-4 py-3.5">
+                    <AdminEventStatusBadge status={event.status} />
+                  </td>
+                  <td className="px-4 py-3.5 text-right">
+                    {event.status === "In review" ? (
+                      <div className="inline-flex items-center gap-2">
+                        <Button
+                          type="button"
+                          size="sm"
+                          onClick={() => handleStatusChange(event._id, "Live")}
+                          className="h-8 rounded-lg bg-[#12494B] px-3.5 text-xs font-semibold text-white hover:bg-[#0D3739]"
+                        >
+                          Approve
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() =>
+                            handleStatusChange(event._id, "Rejected")
+                          }
+                          className="h-8 rounded-lg border-[#E8B4B4] bg-white px-3.5 text-xs font-semibold text-[#C24141] hover:bg-red-50"
+                        >
+                          Reject
+                        </Button>
+                      </div>
+                    ) : (
+                      (event.status === "Live" || event.status === "Sold out") && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() =>
+                            handleStatusChange(event._id, "Taken down")
+                          }
+                          className="h-8 rounded-lg border-[#E8B4B4] bg-white px-3.5 text-xs font-semibold text-[#C24141] hover:bg-red-50"
+                        >
+                          Take down
+                        </Button>
+                      )
+                    )}
+                  </td>
+                </tr>
+              ))}
+
+            {!loading && filteredEvents.length === 0 && (
+              <tr>
+                <td
+                  colSpan={6}
+                  className="px-4 py-8 text-center text-sm text-[#6B7F7F]"
+                >
+                  No events found.
+                </td>
+              </tr>
+            )}
           </tbody>
         </table>
       </div>
@@ -348,11 +275,12 @@ export default function EventsPage() {
       {/* FOOTER PAGINATION */}
       <div className="mt-4 flex flex-col items-center justify-between gap-3 sm:flex-row">
         <p className="text-xs text-[#5F7373]">
-          Showing 1 to {filteredEvents.length} of 46 events
+          Showing {filteredEvents.length === 0 ? 0 : 1} to{" "}
+          {filteredEvents.length} of {events.length} events
         </p>
 
         <div className="flex items-center gap-1.5">
-          {[1, 2, 3, 4].map((page) => (
+          {[1].map((page) => (
             <button
               key={page}
               type="button"
@@ -369,8 +297,8 @@ export default function EventsPage() {
           ))}
           <button
             type="button"
-            onClick={() => setCurrentPage((p) => Math.min(4, p + 1))}
-            className="flex h-9 cursor-pointer items-center gap-1 rounded-lg border border-[#D5E0E0] bg-white px-3 text-xs font-semibold text-[#071414] hover:bg-gray-50"
+            disabled
+            className="flex h-9 items-center gap-1 rounded-lg border border-[#D5E0E0] bg-white px-3 text-xs font-semibold text-[#8FA3A3]"
           >
             Next
             <ChevronRight className="h-3.5 w-3.5" />

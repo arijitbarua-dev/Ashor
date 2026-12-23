@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Check,
   ChevronDown,
@@ -15,95 +15,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { KpiCard, StatusPill } from "@/app/components/dashboard/overview-shared";
 import { cn } from "@/lib/utils";
+import {
+  getAdminPaymentsAction,
+  type AdminPaymentsResponse,
+  type PaymentRecord,
+} from "@/lib/actions/dashboard";
 
-type StripeStatus = "Succeeded" | "Failed" | "Incomplete" | "Refunded";
-type BookingStatus = "Paid" | "Cancelled" | "Approved" | "Pending";
-
-interface PaymentRow {
-  bookingCode: string;
-  paymentId: string;
-  attendee: string;
-  event: string;
-  date: string;
-  amount: string;
-  stripeStatus: StripeStatus;
-  bookingStatus: BookingStatus;
-}
-
-const PAYMENTS: PaymentRow[] = [
-  {
-    bookingCode: "ASH-20419",
-    paymentId: "pi_3QxN...8fT2",
-    attendee: "Nusrat Jahan",
-    event: "Winter Frequencies",
-    date: "22 Dec, 9:14 PM",
-    amount: "৳4,080",
-    stripeStatus: "Succeeded",
-    bookingStatus: "Paid",
-  },
-  {
-    bookingCode: "ASH-20418",
-    paymentId: "pi_3QxM...1kW9",
-    attendee: "Imran Hossain",
-    event: "Winter Frequencies",
-    date: "22 Dec, 8:51 PM",
-    amount: "৳4,960",
-    stripeStatus: "Succeeded",
-    bookingStatus: "Paid",
-  },
-  {
-    bookingCode: "ASH-20415",
-    paymentId: "pi_3QxJ...5rA4",
-    attendee: "Sadia Islam",
-    event: "Short Reel Festival",
-    date: "22 Dec, 6:02 PM",
-    amount: "৳340",
-    stripeStatus: "Succeeded",
-    bookingStatus: "Paid",
-  },
-  {
-    bookingCode: "ASH-20412",
-    paymentId: "pi_3QxH...0cY7",
-    attendee: "Rakib Hasan",
-    event: "Deadpan District",
-    date: "22 Dec, 4:40 PM",
-    amount: "৳1,280",
-    stripeStatus: "Failed",
-    bookingStatus: "Cancelled",
-  },
-  {
-    bookingCode: "ASH-20411",
-    paymentId: "pi_3QxG...3dM1",
-    attendee: "Arif Chowdhury",
-    event: "Winter Frequencies",
-    date: "22 Dec, 3:27 PM",
-    amount: "৳3,540",
-    stripeStatus: "Succeeded",
-    bookingStatus: "Approved",
-  },
-  {
-    bookingCode: "ASH-20402",
-    paymentId: "pi_3QxB...9vL6",
-    attendee: "Nusrat Jahan",
-    event: "Short Reel Festival",
-    date: "22 Dec, 1:10 PM",
-    amount: "৳680",
-    stripeStatus: "Incomplete",
-    bookingStatus: "Pending",
-  },
-  {
-    bookingCode: "ASH-19720",
-    paymentId: "pi_3QrT...7hE5",
-    attendee: "Nusrat Jahan",
-    event: "Old Town Food Trail",
-    date: "27 Nov, 11:05 AM",
-    amount: "৳1,480",
-    stripeStatus: "Refunded",
-    bookingStatus: "Cancelled",
-  },
-];
-
-function StripeStatusBadge({ status }: { status: StripeStatus }) {
+function StripeStatusBadge({ status }: { status: PaymentRecord["stripeStatus"] }) {
   switch (status) {
     case "Succeeded":
       return (
@@ -137,24 +55,50 @@ function StripeStatusBadge({ status }: { status: StripeStatus }) {
 }
 
 export default function PaymentsPage() {
+  const [data, setData] = useState<AdminPaymentsResponse>({
+    payments: [],
+    stats: {
+      receivedTotal: 0,
+      receivedCount: 0,
+      refundedTotal: 0,
+      refundedCount: 0,
+      failedCount: 0,
+    },
+  });
+  const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [paymentFilter, setPaymentFilter] = useState("All payments");
   const [rangeFilter, setRangeFilter] = useState("Last 30 days");
   const [currentPage, setCurrentPage] = useState(1);
 
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      setLoading(true);
+      const res = await getAdminPaymentsAction();
+      if (!cancelled) {
+        setData(res);
+        setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const filteredPayments = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return PAYMENTS.filter((p) => {
+    return data.payments.filter((p) => {
       const matchesSearch =
         !q ||
         p.bookingCode.toLowerCase().includes(q) ||
         p.paymentId.toLowerCase().includes(q) ||
-        p.attendee.toLowerCase().includes(q);
+        p.attendeeName.toLowerCase().includes(q);
       const matchesType =
         paymentFilter === "All payments" || p.stripeStatus === paymentFilter;
       return matchesSearch && matchesType;
     });
-  }, [search, paymentFilter]);
+  }, [data.payments, search, paymentFilter]);
 
   const handleExportCsv = () => {
     const header = [
@@ -170,10 +114,10 @@ export default function PaymentsPage() {
     const rows = filteredPayments.map((p) => [
       p.bookingCode,
       p.paymentId,
-      p.attendee,
-      p.event,
-      `"${p.date}"`,
-      p.amount,
+      p.attendeeName,
+      p.eventName,
+      p.createdAt ? new Date(p.createdAt).toLocaleString() : "",
+      `৳${p.amount}`,
       p.stripeStatus,
       p.bookingStatus,
     ]);
@@ -214,14 +158,22 @@ export default function PaymentsPage() {
       {/* KPI CARDS */}
       <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
         <KpiCard
-          label="Received in December"
-          value="৳1.62M"
-          subtext="1,908 payments"
+          label="Received"
+          value={
+            loading ? "..." : `৳${data.stats.receivedTotal.toLocaleString()}`
+          }
+          subtext={`${data.stats.receivedCount} payments`}
         />
-        <KpiCard label="Refunded" value="৳38,400" subtext="31 refunds" />
+        <KpiCard
+          label="Refunded"
+          value={
+            loading ? "..." : `৳${data.stats.refundedTotal.toLocaleString()}`
+          }
+          subtext={`${data.stats.refundedCount} refunds`}
+        />
         <KpiCard
           label="Failed"
-          value="54"
+          value={loading ? "..." : String(data.stats.failedCount)}
           subtext="Seats went back on sale"
         />
       </div>
@@ -287,37 +239,73 @@ export default function PaymentsPage() {
             </tr>
           </thead>
           <tbody className="divide-y divide-[#E5ECEC] text-sm">
-            {filteredPayments.map((payment) => (
-              <tr
-                key={payment.bookingCode}
-                className="bg-white hover:bg-[#FAFDFD]"
-              >
-                <td className="px-4 py-3.5">
-                  <p className="font-semibold text-[#071414]">
-                    {payment.bookingCode}
-                  </p>
-                  <p className="text-xs text-[#6B7F7F]">{payment.paymentId}</p>
-                </td>
-                <td className="px-4 py-3.5 text-sm text-[#3E5252]">
-                  {payment.attendee}
-                </td>
-                <td className="px-4 py-3.5 text-sm text-[#3E5252]">
-                  {payment.event}
-                </td>
-                <td className="px-4 py-3.5 text-sm text-[#3E5252]">
-                  {payment.date}
-                </td>
-                <td className="px-4 py-3.5 text-sm font-semibold text-[#071414]">
-                  {payment.amount}
-                </td>
-                <td className="px-4 py-3.5">
-                  <StripeStatusBadge status={payment.stripeStatus} />
-                </td>
-                <td className="px-4 py-3.5">
-                  <StatusPill status={payment.bookingStatus} />
+            {loading && (
+              <tr>
+                <td
+                  colSpan={7}
+                  className="px-4 py-8 text-center text-sm text-[#6B7F7F]"
+                >
+                  Loading payments...
                 </td>
               </tr>
-            ))}
+            )}
+
+            {!loading &&
+              filteredPayments.map((payment) => {
+                const dateStr = payment.createdAt
+                  ? new Date(payment.createdAt).toLocaleDateString("en-GB", {
+                      day: "numeric",
+                      month: "short",
+                      hour: "numeric",
+                      minute: "2-digit",
+                    })
+                  : "—";
+
+                return (
+                  <tr
+                    key={payment._id}
+                    className="bg-white hover:bg-[#FAFDFD]"
+                  >
+                    <td className="px-4 py-3.5">
+                      <p className="font-semibold text-[#071414]">
+                        {payment.bookingCode}
+                      </p>
+                      <p className="text-xs text-[#6B7F7F]">
+                        {payment.paymentId}
+                      </p>
+                    </td>
+                    <td className="px-4 py-3.5 text-sm text-[#3E5252]">
+                      {payment.attendeeName}
+                    </td>
+                    <td className="px-4 py-3.5 text-sm text-[#3E5252]">
+                      {payment.eventName}
+                    </td>
+                    <td className="px-4 py-3.5 text-sm text-[#3E5252]">
+                      {dateStr}
+                    </td>
+                    <td className="px-4 py-3.5 text-sm font-semibold text-[#071414]">
+                      ৳{payment.amount.toLocaleString()}
+                    </td>
+                    <td className="px-4 py-3.5">
+                      <StripeStatusBadge status={payment.stripeStatus} />
+                    </td>
+                    <td className="px-4 py-3.5">
+                      <StatusPill status={payment.bookingStatus} />
+                    </td>
+                  </tr>
+                );
+              })}
+
+            {!loading && filteredPayments.length === 0 && (
+              <tr>
+                <td
+                  colSpan={7}
+                  className="px-4 py-8 text-center text-sm text-[#6B7F7F]"
+                >
+                  No payments found.
+                </td>
+              </tr>
+            )}
           </tbody>
         </table>
       </div>
@@ -325,11 +313,12 @@ export default function PaymentsPage() {
       {/* FOOTER PAGINATION */}
       <div className="mt-4 flex flex-col items-center justify-between gap-3 sm:flex-row">
         <p className="text-xs text-[#5F7373]">
-          Showing 1 to {filteredPayments.length} of 1,993 payments
+          Showing {filteredPayments.length === 0 ? 0 : 1} to{" "}
+          {filteredPayments.length} of {data.payments.length} payments
         </p>
 
         <div className="flex items-center gap-1.5">
-          {[1, 2, 3, 4].map((page) => (
+          {[1].map((page) => (
             <button
               key={page}
               type="button"
@@ -346,8 +335,8 @@ export default function PaymentsPage() {
           ))}
           <button
             type="button"
-            onClick={() => setCurrentPage((p) => Math.min(4, p + 1))}
-            className="flex h-9 cursor-pointer items-center gap-1 rounded-lg border border-[#D5E0E0] bg-white px-3 text-xs font-semibold text-[#071414] hover:bg-gray-50"
+            disabled
+            className="flex h-9 items-center gap-1 rounded-lg border border-[#D5E0E0] bg-white px-3 text-xs font-semibold text-[#8FA3A3]"
           >
             Next
             <ChevronRight className="h-3.5 w-3.5" />

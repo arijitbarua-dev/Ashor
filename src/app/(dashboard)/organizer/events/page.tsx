@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Search, Plus, Pencil, Trash2, Check, Circle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,21 +9,67 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
-
-const events = [
-  ["Winter Frequencies", "15 Jan 2027, Randolph Sarobar", "฿1,200", "514 of 600", "Live", "blue"],
-  ["Short Reel Festival", "29 Jan 2027, Shilpakala Academy", "฿300", "210 of 350", "Live", "purple"],
-  ["Lantern Qawwali Night", "21 Jan 2027, Foy’s Lake", "฿950", "300 of 300", "Sold out", "orange"],
-  ["Spring Jam", "26 Feb 2027, Army Stadium", "฿700", "0 of 1,500", "In review", "pink"],
-  ["Rooftop Acoustic", "No date yet", "Not set", "Seats not set", "Draft", "green"],
-];
+import { useSession } from "@/lib/auth-client";
+import {
+  deleteEventAction,
+  getOrganizerEventsAction,
+  type EventRecord,
+} from "@/lib/actions/events";
 
 export default function EventsPage() {
+  const { data: session } = useSession();
+  const [events, setEvents] = useState<EventRecord[]>([]);
+  const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [sortOrder, setSortOrder] = useState("newest");
+  const [error, setError] = useState<string | null>(null);
 
-  const filtered = events.filter((event) =>
-    event[0].toLowerCase().includes(search.toLowerCase())
-  );
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      setLoading(true);
+      const data = await getOrganizerEventsAction(session?.user?.email || undefined);
+      if (!cancelled) {
+        setEvents(data);
+        setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [session?.user?.email]);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const list = events.filter((event) => {
+      const matchesSearch =
+        !q ||
+        event.name.toLowerCase().includes(q) ||
+        event.venue.toLowerCase().includes(q);
+      const matchesStatus =
+        statusFilter === "all" ||
+        (statusFilter === "live" && event.status === "Live") ||
+        (statusFilter === "draft" && event.status === "Draft") ||
+        (statusFilter === "review" && event.status === "In review");
+      return matchesSearch && matchesStatus;
+    });
+
+    if (sortOrder === "oldest") {
+      return [...list].reverse();
+    }
+    return list;
+  }, [events, search, statusFilter, sortOrder]);
+
+  const handleDelete = async (id: string) => {
+    setError(null);
+    const res = await deleteEventAction(id);
+    if (res.error) {
+      setError(res.error);
+      return;
+    }
+    setEvents((prev) => prev.filter((e) => e._id !== id));
+  };
 
   return (
     <main className="min-h-screen bg-[#f6f7f9] px-4 py-8 text-[#17202a] sm:px-6 lg:px-10">
@@ -46,6 +92,12 @@ export default function EventsPage() {
           </Link>
         </div>
 
+        {error && (
+          <div className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+            {error}
+          </div>
+        )}
+
         <div className="mt-8 flex flex-col gap-3 md:flex-row">
           <div className="relative flex-1">
             <Search className="absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400" />
@@ -57,7 +109,7 @@ export default function EventsPage() {
             />
           </div>
 
-          <Select defaultValue="all">
+          <Select value={statusFilter} onValueChange={(v) => setStatusFilter(v || "all")}>
             <SelectTrigger className="h-12 w-full rounded-xl bg-white text-base md:w-48">
               <SelectValue placeholder="All statuses" />
             </SelectTrigger>
@@ -69,7 +121,7 @@ export default function EventsPage() {
             </SelectContent>
           </Select>
 
-          <Select defaultValue="newest">
+          <Select value={sortOrder} onValueChange={(v) => setSortOrder(v || "newest")}>
             <SelectTrigger className="h-12 w-full rounded-xl bg-white text-base md:w-48">
               <SelectValue placeholder="Newest first" />
             </SelectTrigger>
@@ -92,41 +144,82 @@ export default function EventsPage() {
               </thead>
 
               <tbody className="divide-y divide-slate-100">
-                {filtered.map(([name, date, price, sold, status, color]) => (
-                  <tr key={name} className="hover:bg-slate-50">
-                    <td className="px-5 py-5">
-                      <div className="flex items-center gap-3">
-                        <div className={`h-12 w-12 shrink-0 rounded-xl bg-${color}-100`} />
-                        <div>
-                          <p className="font-semibold">{name}</p>
-                          <p className="mt-1 text-sm text-slate-500">{date}</p>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="px-5 font-medium">{price}</td>
-                    <td className="px-5 text-slate-600">{sold}</td>
-                    <td className="px-5">
-                      <Badge variant="outline" className="gap-1 rounded-full px-3 py-1">
-                        {status === "Live" ? <Check className="h-4 w-4 text-green-600" /> : <Circle className="h-3 w-3 text-slate-400" />}
-                        {status}
-                      </Badge>
-                    </td>
-                    <td className="px-5">
-                      <div className="flex gap-2">
-                        <Link href="/organizer/edit-event">
-                          <Button variant="outline" size="sm" className="rounded-lg">
-                            <Pencil className="mr-1 h-4 w-4" /> Edit
-                          </Button>
-                        </Link>
-                        {status !== "Live" && (
-                          <Button variant="outline" size="sm" className="rounded-lg text-red-600">
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
-                        )}
-                      </div>
+                {loading && (
+                  <tr>
+                    <td colSpan={5} className="px-5 py-8 text-center text-sm text-slate-500">
+                      Loading your events...
                     </td>
                   </tr>
-                ))}
+                )}
+
+                {!loading && filtered.length === 0 && (
+                  <tr>
+                    <td colSpan={5} className="px-5 py-8 text-center text-sm text-slate-500">
+                      No events found. Click &quot;Create event&quot; to submit your first event.
+                    </td>
+                  </tr>
+                )}
+
+                {!loading &&
+                  filtered.map((event) => (
+                    <tr key={event._id} className="hover:bg-slate-50">
+                      <td className="px-5 py-5">
+                        <div className="flex items-center gap-3">
+                          {event.posterUrl ? (
+                            <img
+                              src={event.posterUrl}
+                              alt={event.name}
+                              className="h-12 w-12 shrink-0 rounded-xl object-cover"
+                            />
+                          ) : (
+                            <div className="h-12 w-12 shrink-0 rounded-xl bg-emerald-100" />
+                          )}
+                          <div>
+                            <p className="font-semibold">{event.name}</p>
+                            <p className="mt-1 text-sm text-slate-500">
+                              {event.date}, {event.venue}
+                            </p>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-5 font-medium">
+                        ৳{event.minPrice.toLocaleString()}
+                      </td>
+                      <td className="px-5 text-slate-600">
+                        {event.soldSeats} of {event.totalSeats}
+                      </td>
+                      <td className="px-5">
+                        <Badge variant="outline" className="gap-1 rounded-full px-3 py-1">
+                          {event.status === "Live" ? (
+                            <Check className="h-4 w-4 text-green-600" />
+                          ) : (
+                            <Circle className="h-3 w-3 text-slate-400" />
+                          )}
+                          {event.status}
+                        </Badge>
+                      </td>
+                      <td className="px-5">
+                        <div className="flex gap-2">
+                          <Link href={`/organizer/edit-event?id=${event._id}`}>
+                            <Button variant="outline" size="sm" className="rounded-lg">
+                              <Pencil className="mr-1 h-4 w-4" /> Edit
+                            </Button>
+                          </Link>
+                          {event.status !== "Live" && event.soldSeats === 0 && (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={() => handleDelete(event._id)}
+                              className="rounded-lg text-red-600 hover:bg-red-50"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </Button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
               </tbody>
             </table>
           </div>

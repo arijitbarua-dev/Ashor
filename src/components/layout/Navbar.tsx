@@ -3,6 +3,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { Menu } from "lucide-react";
 
 import {
@@ -12,11 +13,18 @@ import {
 } from "@/components/ui/sheet";
 
 export default function Navbar() {
+  const pathname = usePathname();
+
   const navLinks = [
     { name: "Home", href: "/" },
     { name: "Events", href: "/events" },
     { name: "Sell tickets", href: "/sell-tickets" },
   ];
+
+  const isActiveLink = (href: string) =>
+    href === "/"
+      ? pathname === "/"
+      : pathname === href || pathname.startsWith(`${href}/`);
 
   return (
     <header className="w-full border-b border-gray-200 bg-white">
@@ -40,19 +48,22 @@ export default function Navbar() {
 
         {/* Desktop Navigation */}
         <div className="hidden items-center gap-1 md:flex">
-          {navLinks.map((link, index) => (
-            <Link
-              key={link.name}
-              href={link.href}
-              className={`rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
-                index === 0
-                  ? "bg-[#174b4b] text-white"
-                  : "text-gray-900 hover:bg-gray-100"
-              }`}
-            >
-              {link.name}
-            </Link>
-          ))}
+          {navLinks.map((link) => {
+            const active = isActiveLink(link.href);
+            return (
+              <Link
+                key={link.name}
+                href={link.href}
+                className={`rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
+                  active
+                    ? "bg-[#174b4b] text-white"
+                    : "text-gray-900 hover:bg-gray-100"
+                }`}
+              >
+                {link.name}
+              </Link>
+            );
+          })}
         </div>
 
         {/* Desktop Auth Buttons */}
@@ -102,19 +113,22 @@ export default function Navbar() {
                 </Link>
 
                 {/* Mobile Links */}
-                {navLinks.map((link, index) => (
-                  <Link
-                    key={link.name}
-                    href={link.href}
-                    className={`rounded-lg px-4 py-3 text-base font-medium transition-colors ${
-                      index === 0
-                        ? "bg-[#174b4b] text-white"
-                        : "text-gray-900 hover:bg-gray-100"
-                    }`}
-                  >
-                    {link.name}
-                  </Link>
-                ))}
+                {navLinks.map((link) => {
+                  const active = isActiveLink(link.href);
+                  return (
+                    <Link
+                      key={link.name}
+                      href={link.href}
+                      className={`rounded-lg px-4 py-3 text-base font-medium transition-colors ${
+                        active
+                          ? "bg-[#174b4b] text-white"
+                          : "text-gray-900 hover:bg-gray-100"
+                      }`}
+                    >
+                      {link.name}
+                    </Link>
+                  );
+                })}
 
                 <div className="my-3 border-t border-gray-200" />
 

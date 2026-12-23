@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
@@ -13,6 +13,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
+import { useSession } from "@/lib/auth-client";
+import { uploadPosterToImgbb } from "@/lib/actions/upload";
+import {
+  createEventAction,
+  getEventByIdAction,
+  updateEventAction,
+} from "@/lib/actions/events";
 
 export interface TicketTier {
   id: string;
@@ -24,6 +31,7 @@ export interface TicketTier {
 
 interface EventFormProps {
   mode: "edit" | "create";
+  eventId?: string;
 }
 
 const CATEGORIES = [
@@ -37,30 +45,6 @@ const CATEGORIES = [
 
 const CITIES = ["Dhaka", "Chattogram", "Sylhet", "Rajshahi", "Khulna"];
 
-const EDIT_INITIAL_TIERS: TicketTier[] = [
-  {
-    id: "tier-1",
-    name: "General standing",
-    price: "1200",
-    seats: "400",
-    sold: 338,
-  },
-  {
-    id: "tier-2",
-    name: "Front standing",
-    price: "2000",
-    seats: "120",
-    sold: 132,
-  },
-  {
-    id: "tier-3",
-    name: "Deck seat",
-    price: "3500",
-    seats: "50",
-    sold: 44,
-  },
-];
-
 const CREATE_INITIAL_TIERS: TicketTier[] = [
   {
     id: "tier-new-1",
@@ -71,32 +55,73 @@ const CREATE_INITIAL_TIERS: TicketTier[] = [
   },
 ];
 
-export function EventForm({ mode }: EventFormProps) {
+export function EventForm({ mode, eventId }: EventFormProps) {
   const router = useRouter();
+  const { data: session } = useSession();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const isEdit = mode === "edit";
 
-  const [eventName, setEventName] = useState(
-    isEdit ? "Winter Frequencies" : ""
-  );
-  const [category, setCategory] = useState("Concert");
-  const [date, setDate] = useState(isEdit ? "15 Jan 2027" : "");
-  const [starts, setStarts] = useState(isEdit ? "6:00 PM" : "");
-  const [venue, setVenue] = useState(
-    isEdit ? "Rabindra Sarobar, Dhanmondi" : ""
-  );
-  const [city, setCity] = useState("Dhaka");
-  const [description, setDescription] = useState(
-    isEdit
-      ? "Five hours of electronic and folk by the lake. Three live acts play back to back on one stage."
-      : ""
-  );
-  const [tiers, setTiers] = useState<TicketTier[]>(
-    isEdit ? EDIT_INITIAL_TIERS : CREATE_INITIAL_TIERS
-  );
-  const [posterPreview, setPosterPreview] = useState<string | null>(null);
-  const [posterName, setPosterName] = useState<string | null>(null);
+  const [loadingEvent, setLoadingEvent] = useState(isEdit && Boolean(eventId));
+  const [submitting, setSubmitting] = useState(false);
+  const [uploadingPoster, setUploadingPoster] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
+
+  const [eventName, setEventName] = useState("");
+  const [category, setCategory] = useState("Concert");
+  const [date, setDate] = useState("");
+  const [starts, setStarts] = useState("");
+  const [venue, setVenue] = useState("");
+  const [city, setCity] = useState("Dhaka");
+  const [description, setDescription] = useState("");
+  const [tiers, setTiers] = useState<TicketTier[]>(
+    isEdit ? [] : CREATE_INITIAL_TIERS
+  );
+  const [posterUrl, setPosterUrl] = useState("");
+  const [posterName, setPosterName] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isEdit || !eventId) {
+      setLoadingEvent(false);
+      return;
+    }
+
+    let cancelled = false;
+    (async () => {
+      setLoadingEvent(true);
+      const ev = await getEventByIdAction(eventId);
+      if (cancelled) return;
+      if (!ev) {
+        setError("Event not found.");
+        setLoadingEvent(false);
+        return;
+      }
+      setEventName(ev.name);
+      setCategory(ev.category || "Concert");
+      setDate(ev.date || "");
+      setStarts(ev.starts || "");
+      setVenue(ev.venue || "");
+      setCity(ev.city || "Dhaka");
+      setDescription(ev.description || "");
+      setPosterUrl(ev.posterUrl || "");
+      setTiers(
+        ev.tiers?.length
+          ? ev.tiers.map((t) => ({
+              id: t.id,
+              name: t.name,
+              price: String(t.price),
+              seats: String(t.seats),
+              sold: Number(t.sold) || 0,
+            }))
+          : CREATE_INITIAL_TIERS
+      );
+      setLoadingEvent(false);
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isEdit, eventId]);
 
   const hasSeatError = tiers.some((tier) => {
     const parsedSeats = Number(tier.seats);
@@ -130,27 +155,98 @@ export function EventForm({ mode }: EventFormProps) {
     setTiers((prev) => (prev.length > 1 ? prev.filter((t) => t.id !== id) : prev));
   };
 
-  const handlePosterFile = (file?: File) => {
+  const handlePosterFile = async (file?: File) => {
     if (!file) return;
+    setError(null);
     setPosterName(file.name);
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === "string") {
-        setPosterPreview(reader.result);
+    setUploadingPoster(true);
+
+    try {
+      const formData = new FormData();
+      formData.append("image", file);
+      const res = await uploadPosterToImgbb(formData);
+      if (res.error || !res.url) {
+        setError(res.error || "Failed to upload poster.");
+      } else {
+        setPosterUrl(res.url);
       }
-    };
-    reader.readAsDataURL(file);
+    } catch {
+      setError("Failed to upload poster to ImgBB.");
+    } finally {
+      setUploadingPoster(false);
+    }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (hasSeatError) return;
-    setSavedNotice(
-      isEdit
-        ? "Changes saved and sent for review."
-        : "Event created and sent to an admin for review."
-    );
+    if (hasSeatError || uploadingPoster) return;
+
+    setError(null);
+    setSavedNotice(null);
+    setSubmitting(true);
+
+    try {
+      const formattedTiers = tiers.map((t) => ({
+        id: t.id,
+        name: t.name.trim(),
+        price: Number(t.price) || 0,
+        seats: Number(t.seats) || 0,
+        sold: t.sold,
+      }));
+
+      if (isEdit && eventId) {
+        const res = await updateEventAction(eventId, {
+          name: eventName,
+          category,
+          date,
+          starts,
+          venue,
+          city,
+          description,
+          posterUrl,
+          tiers: formattedTiers,
+        });
+        if (res.error) {
+          setError(res.error);
+          return;
+        }
+        setSavedNotice("Changes saved successfully.");
+        router.push("/organizer/events");
+        router.refresh();
+      } else {
+        const res = await createEventAction({
+          name: eventName,
+          category,
+          date,
+          starts,
+          venue,
+          city,
+          description,
+          posterUrl,
+          tiers: formattedTiers,
+          organizerName: session?.user?.name || "Organizer",
+          organizerEmail: session?.user?.email || "",
+        });
+        if (res.error) {
+          setError(res.error);
+          return;
+        }
+        setSavedNotice("Event created and sent to an admin for review.");
+        router.push("/organizer/events");
+        router.refresh();
+      }
+    } finally {
+      setSubmitting(false);
+    }
   };
+
+  if (loadingEvent) {
+    return (
+      <div className="mx-auto max-w-[1200px] px-4 py-10 sm:px-8">
+        <p className="text-sm text-[#5F7373]">Loading event details...</p>
+      </div>
+    );
+  }
 
   return (
     <form
@@ -165,7 +261,7 @@ export function EventForm({ mode }: EventFormProps) {
           </h1>
           <p className="mt-1 text-sm text-[#5F7373]">
             {isEdit
-              ? "Winter Frequencies, live since 28 Nov 2026"
+              ? `${eventName || "Update your event"}, awaiting or live on Ashor`
               : "Add your event details, poster, and ticket tiers."}
           </p>
         </div>
@@ -181,13 +277,23 @@ export function EventForm({ mode }: EventFormProps) {
           </Button>
           <Button
             type="submit"
-            disabled={hasSeatError}
+            disabled={hasSeatError || submitting || uploadingPoster}
             className="h-10 rounded-lg bg-[#A9DF32] px-4 text-sm font-semibold text-[#071414] hover:bg-[#98CE25] disabled:opacity-60"
           >
-            {isEdit ? "Save changes" : "Create event"}
+            {submitting
+              ? "Saving..."
+              : isEdit
+                ? "Save changes"
+                : "Create event"}
           </Button>
         </div>
       </div>
+
+      {error && (
+        <div className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700">
+          {error}
+        </div>
+      )}
 
       {savedNotice && (
         <div className="mt-4 rounded-xl border border-[#D4E8A8] bg-[#EDF5D9] px-4 py-3 text-sm font-medium text-[#4E6D13]">
@@ -486,9 +592,13 @@ export function EventForm({ mode }: EventFormProps) {
               }}
               className="mt-4 flex h-56 flex-col items-center justify-center overflow-hidden rounded-xl border-2 border-dashed border-[#A5C67A] bg-[#EEF5DC] p-4 text-center"
             >
-              {posterPreview ? (
+              {uploadingPoster ? (
+                <span className="text-sm font-semibold text-[#4E6D13]">
+                  Uploading poster...
+                </span>
+              ) : posterUrl ? (
                 <img
-                  src={posterPreview}
+                  src={posterUrl}
                   alt={posterName || "Event poster preview"}
                   className="h-full w-full rounded-lg object-cover"
                 />
@@ -502,7 +612,7 @@ export function EventForm({ mode }: EventFormProps) {
             <input
               ref={fileInputRef}
               type="file"
-              accept="image/png,image/jpeg"
+              accept="image/png,image/jpeg,image/webp"
               className="hidden"
               onChange={(e) => handlePosterFile(e.target.files?.[0])}
             />
@@ -510,16 +620,17 @@ export function EventForm({ mode }: EventFormProps) {
             <Button
               type="button"
               variant="outline"
+              disabled={uploadingPoster}
               onClick={() => fileInputRef.current?.click()}
               className="mt-3 h-10 w-full gap-2 rounded-lg border-[#D5E0E0] bg-white text-sm font-semibold text-[#071414] hover:bg-gray-50"
             >
               <ImageIcon className="h-4 w-4" />
-              Choose a file
+              {uploadingPoster ? "Uploading..." : "Choose a file"}
             </Button>
 
             <p className="mt-2.5 text-xs leading-relaxed text-[#6B7F7F]">
               {posterName
-                ? `Selected: ${posterName}`
+                ? `Uploaded: ${posterName}`
                 : "JPG or PNG, up to 5 MB. 1600 × 1800 looks best."}
             </p>
           </section>
@@ -539,4 +650,3 @@ export function EventForm({ mode }: EventFormProps) {
     </form>
   );
 }
-
