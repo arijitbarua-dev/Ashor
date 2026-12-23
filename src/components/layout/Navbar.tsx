@@ -22,16 +22,20 @@ export default function Navbar() {
     <header className="w-full border-b border-gray-200 bg-white">
       <nav className="mx-auto flex h-14 max-w-6xl items-center justify-between px-5 sm:px-8 lg:px-10">
 
-        {/* Logo */}
-        <Link href="/" className="flex shrink-0 items-center">
+        {/* Logo + Brand Name */}
+        <Link href="/" className="flex shrink-0 items-center gap-2">
           <Image
             src="/images/logo.jpg"
             alt="Ashor logo"
-            width={100}
-            height={32}
+            width={36}
+            height={36}
             priority
-            className="h-8 w-auto object-contain"
+            className="h-8 w-8 object-contain"
           />
+
+          <span className="text-lg font-bold tracking-tight text-[#071313]">
+            ashor
+          </span>
         </Link>
 
         {/* Desktop Navigation */}
@@ -79,15 +83,22 @@ export default function Navbar() {
             <SheetContent side="right" className="w-[280px]">
               <div className="mt-8 flex flex-col gap-3">
 
-                {/* Mobile Logo */}
-                <Link href="/" className="mb-5">
+                {/* Mobile Logo + Brand Name */}
+                <Link
+                  href="/"
+                  className="mb-5 inline-flex items-center gap-2"
+                >
                   <Image
                     src="/images/logo.jpg"
                     alt="Ashor logo"
-                    width={100}
-                    height={32}
-                    className="h-8 w-auto object-contain"
+                    width={36}
+                    height={36}
+                    className="h-8 w-8 object-contain"
                   />
+
+                  <span className="text-lg font-bold tracking-tight text-[#071313]">
+                    ashor
+                  </span>
                 </Link>
 
                 {/* Mobile Links */}
