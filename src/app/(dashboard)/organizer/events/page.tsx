@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { Search, Plus, Pencil, Trash2, Check, Circle } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -38,9 +39,11 @@ export default function EventsPage() {
             </p>
           </div>
 
-          <Button className="h-11 rounded-xl bg-[#087f5b] px-5 text-base hover:bg-[#066b4d]">
-            <Plus className="mr-2 h-5 w-5" /> Create event
-          </Button>
+          <Link href="/organizer/create-event">
+            <Button className="h-11 rounded-xl bg-[#087f5b] px-5 text-base hover:bg-[#066b4d]">
+              <Plus className="mr-2 h-5 w-5" /> Create event
+            </Button>
+          </Link>
         </div>
 
         <div className="mt-8 flex flex-col gap-3 md:flex-row">
@@ -110,9 +113,11 @@ export default function EventsPage() {
                     </td>
                     <td className="px-5">
                       <div className="flex gap-2">
-                        <Button variant="outline" size="sm" className="rounded-lg">
-                          <Pencil className="mr-1 h-4 w-4" /> Edit
-                        </Button>
+                        <Link href="/organizer/edit-event">
+                          <Button variant="outline" size="sm" className="rounded-lg">
+                            <Pencil className="mr-1 h-4 w-4" /> Edit
+                          </Button>
+                        </Link>
                         {status !== "Live" && (
                           <Button variant="outline" size="sm" className="rounded-lg text-red-600">
                             <Trash2 className="h-4 w-4" />
