@@ -1,4 +1,4 @@
-import { Check, Clock, CreditCard } from "lucide-react";
+import { Check, Clock, CreditCard, X } from "lucide-react";
 
 export type EventArtworkKind =
   | "spring-jam"
@@ -64,7 +64,14 @@ export function EventThumbnail({
 export function StatusPill({
   status,
 }: {
-  status: "In review" | "Approved" | "Rejected" | "Paid" | "Pending" | "Cancelled";
+  status:
+    | "In review"
+    | "Approved"
+    | "Rejected"
+    | "Paid"
+    | "Pending"
+    | "Cancelled"
+    | "Completed";
 }) {
   switch (status) {
     case "In review":
@@ -93,6 +100,14 @@ export function StatusPill({
     case "Cancelled":
       return (
         <span className="inline-flex items-center gap-1.5 rounded-full border border-[#F2C6C6] bg-[#FDF1F1] px-2.5 py-0.5 text-xs font-medium text-[#B83232]">
+          <X className="h-3 w-3" />
+          {status}
+        </span>
+      );
+    case "Completed":
+      return (
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-[#CDE0E0] bg-[#EDF5F5] px-2.5 py-0.5 text-xs font-medium text-[#12494B]">
+          <Check className="h-3 w-3" />
           {status}
         </span>
       );

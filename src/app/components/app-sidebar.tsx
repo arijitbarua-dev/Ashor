@@ -11,7 +11,6 @@ import {
   Plus,
   Search,
   Ticket,
-  User,
   Users,
   type LucideIcon,
 } from "lucide-react";
@@ -97,7 +96,6 @@ const ROLE_THEMES: Record<DashboardRole, RoleTheme> = {
     navItems: [
       { label: "Overview", href: "/attendee/overview", icon: LayoutGrid },
       { label: "My tickets", href: "/attendee/tickets", icon: Ticket },
-      { label: "Profile", href: "/attendee/profile", icon: User },
       { label: "Browse events", href: "/events", icon: Search },
     ],
   },
