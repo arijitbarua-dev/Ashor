@@ -1,6 +1,7 @@
 import HeroSection from "@/components/HeroSection";
 import Footer from "@/components/layout/Footer";
 import Navbar from "@/components/layout/Navbar";
+import OnSaleNowSection from "@/components/OnSaleNowSection";
 import Image from "next/image";
 
 export default function Home() {
@@ -8,6 +9,7 @@ export default function Home() {
     <div>
       <Navbar />
       <HeroSection />
+      <OnSaleNowSection />
       <Footer />
     </div>
   );
