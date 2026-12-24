@@ -82,7 +82,7 @@ export default function EventDetailsPage() {
   const handleBook = async () => {
     if (!event || !selectedTier) return;
     if (!session?.user) {
-      router.push("/login");
+      router.push(`/login?callbackUrl=${encodeURIComponent(`/events/${event._id}`)}`);
       return;
     }
     if (alreadyBooked) return;

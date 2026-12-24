@@ -1,9 +1,16 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
-import { getOverviewPathByRole } from "@/lib/role-redirect";
+import {
+  getOverviewPathByRole,
+  isPathAllowedForRole,
+} from "@/lib/role-redirect";
 
-export default async function AuthRedirectPage() {
+export default async function AuthRedirectPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ callbackUrl?: string }>;
+}) {
   const session = await auth.api.getSession({
     headers: await headers(),
   });
@@ -13,6 +20,11 @@ export default async function AuthRedirectPage() {
   }
 
   const role = (session.user as { role?: string | null }).role;
+  const { callbackUrl } = await searchParams;
+
+  if (callbackUrl && isPathAllowedForRole(callbackUrl, role)) {
+    redirect(callbackUrl);
+  }
+
   redirect(getOverviewPathByRole(role));
 }
-

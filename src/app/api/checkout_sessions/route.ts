@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { headers } from "next/headers";
 import { stripe } from "@/lib/stripe";
+import { getServerJwtToken } from "@/lib/actions/api";
 
 const API_BASE_URL =
   process.env.API_URL ||
@@ -26,12 +27,16 @@ export async function POST(req: NextRequest) {
     }
 
     // Check if user already booked this event
-    if (attendeeEmail) {
+    const jwt = await getServerJwtToken();
+    if (attendeeEmail && jwt) {
       const checkRes = await fetch(
         `${API_BASE_URL}/bookings/check-existing?eventId=${encodeURIComponent(
           eventId
         )}&attendeeEmail=${encodeURIComponent(attendeeEmail)}`,
-        { cache: "no-store" }
+        {
+          headers: { Authorization: `Bearer ${jwt}` },
+          cache: "no-store",
+        }
       );
       if (checkRes.ok) {
         const checkData = await checkRes.json();
@@ -159,9 +164,13 @@ export async function GET(req: NextRequest) {
     }
 
     const meta = session.metadata || {};
+    const jwt = await getServerJwtToken();
     const confirmRes = await fetch(`${API_BASE_URL}/bookings/stripe-confirm`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        ...(jwt ? { Authorization: `Bearer ${jwt}` } : {}),
+      },
       body: JSON.stringify({
         stripeSessionId: session.id,
         stripePaymentIntentId:

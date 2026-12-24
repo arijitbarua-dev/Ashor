@@ -2,17 +2,22 @@
 "use client";
 
 import Image from "next/image";
-import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { authClient, signIn } from "@/lib/auth-client";
-import { getOverviewPathByRole } from "@/lib/role-redirect";
+import {
+    getOverviewPathByRole,
+    isPathAllowedForRole,
+} from "@/lib/role-redirect";
 
-export default function LogInPage() {
+function LogInFormContent() {
     const router = useRouter();
+    const searchParams = useSearchParams();
+    const callbackUrl = searchParams.get("callbackUrl");
     const [email, setEmail] = useState("nusrat@example.com");
     const [password, setPassword] = useState("password123");
     const [loading, setLoading] = useState(false);
@@ -40,7 +45,12 @@ export default function LogInPage() {
                 role = (sessionRes.data?.user as { role?: string | null } | undefined)?.role;
             }
 
-            router.push(getOverviewPathByRole(role));
+            const target =
+                callbackUrl && isPathAllowedForRole(callbackUrl, role)
+                    ? callbackUrl
+                    : getOverviewPathByRole(role);
+
+            router.push(target);
             router.refresh();
         } catch {
             setError("Something went wrong. Please try again.");
@@ -51,9 +61,12 @@ export default function LogInPage() {
 
     const handleGoogleSignIn = async () => {
         setError(null);
+        const redirectTarget = callbackUrl
+            ? `/auth-redirect?callbackUrl=${encodeURIComponent(callbackUrl)}`
+            : "/auth-redirect";
         await signIn.social({
             provider: "google",
-            callbackURL: "/auth-redirect",
+            callbackURL: redirectTarget,
         });
     };
 
@@ -259,5 +272,13 @@ export default function LogInPage() {
 
             </div>
         </div>
+    );
+}
+
+export default function LogInPage() {
+    return (
+        <Suspense fallback={<div className="min-h-screen bg-white" />}>
+            <LogInFormContent />
+        </Suspense>
     );
 }
