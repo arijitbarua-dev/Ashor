@@ -1,4 +1,5 @@
 
+import Link from "next/link";
 import { Button } from "@/components/ui/button";
 
 export default function HowItWorksSection() {
@@ -73,17 +74,19 @@ export default function HowItWorksSection() {
             </p>
           </div>
 
-          <Button
-            className="
-              h-auto min-h-11 w-full shrink-0 rounded-lg
-              bg-[#050c09] px-6 py-3 text-sm font-semibold
-              text-white shadow-none
-              hover:bg-[#17251c]
-              sm:w-auto
-            "
-          >
-            Create an organizer account
-          </Button>
+          <Link href="/signup" className="w-full sm:w-auto">
+            <Button
+              className="
+                h-auto min-h-11 w-full shrink-0 rounded-lg
+                bg-[#050c09] px-6 py-3 text-sm font-semibold
+                text-white shadow-none
+                hover:bg-[#17251c]
+                sm:w-auto
+              "
+            >
+              Create an organizer account
+            </Button>
+          </Link>
         </div>
       </div>
     </section>

@@ -247,23 +247,37 @@ export default function TicketDetailsPage() {
           {/* Cancellation card */}
           <Card className="rounded-xl border-[#dce4e4] bg-white p-4 shadow-none sm:p-5">
             <h3 className="text-base font-bold text-[#101b1b]">
-              Need to cancel?
+              {booking.status === "Approved" || booking.status === "Completed"
+                ? "Booking confirmed"
+                : "Need to cancel?"}
             </h3>
 
-            <p className="mt-3 text-sm leading-relaxed text-gray-600">
-              Cancel before the event for a full refund of ৳
-              {booking.total.toLocaleString()}. Your seat goes back on sale.
-            </p>
+            {booking.status === "Approved" || booking.status === "Completed" ? (
+              <p className="mt-3 text-sm leading-relaxed text-gray-600">
+                Your booking has been approved by the organizer and can no
+                longer be cancelled.
+              </p>
+            ) : (
+              <>
+                <p className="mt-3 text-sm leading-relaxed text-gray-600">
+                  Cancel before the organizer approves your booking for a full
+                  refund of ৳{booking.total.toLocaleString()}. Your seat goes
+                  back on sale.
+                </p>
 
-            <Button
-              variant="outline"
-              disabled={booking.status === "Cancelled" || booking.status === "Completed"}
-              onClick={handleCancel}
-              className="mt-3 h-10 w-full rounded-lg border-[#e9a49d] bg-white text-sm font-semibold text-[#b42318] hover:bg-red-50 hover:text-red-700 disabled:opacity-50"
-            >
-              <X size={15} />
-              {booking.status === "Cancelled" ? "Cancelled" : "Cancel booking"}
-            </Button>
+                <Button
+                  variant="outline"
+                  disabled={booking.status === "Cancelled"}
+                  onClick={handleCancel}
+                  className="mt-3 h-10 w-full rounded-lg border-[#e9a49d] bg-white text-sm font-semibold text-[#b42318] hover:bg-red-50 hover:text-red-700 disabled:opacity-50"
+                >
+                  <X size={15} />
+                  {booking.status === "Cancelled"
+                    ? "Cancelled"
+                    : "Cancel booking"}
+                </Button>
+              </>
+            )}
           </Card>
         </div>
 

@@ -25,6 +25,8 @@ export interface AdminUserRecord {
   _id: string;
   name: string;
   email: string;
+  image?: string;
+  mobile?: string;
   role: "attendee" | "organizer" | "admin";
   activity: string;
   createdAt?: string;

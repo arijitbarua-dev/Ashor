@@ -219,9 +219,17 @@ export default function UsersPage() {
                   <tr key={user._id} className="bg-white hover:bg-[#FAFDFD]">
                     <td className="px-4 py-3.5">
                       <div className="flex items-center gap-3">
-                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#D8EAE9] text-xs font-bold text-[#12494B]">
-                          {getInitials(user.name)}
-                        </div>
+                        {user.image ? (
+                          <img
+                            src={user.image}
+                            alt={user.name}
+                            className="h-9 w-9 shrink-0 rounded-full object-cover"
+                          />
+                        ) : (
+                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#D8EAE9] text-xs font-bold text-[#12494B]">
+                            {getInitials(user.name)}
+                          </div>
+                        )}
                         <div>
                           <p className="font-semibold text-[#071414]">
                             {user.name}

@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import { ChevronDown, ChevronRight, Search } from "lucide-react";
 import Navbar from "@/components/layout/Navbar";
 import Footer from "@/components/layout/Footer";
@@ -30,15 +31,24 @@ function parseDateBadge(dateStr: string): { day: string; month: string } {
   return { day: "—", month: "" };
 }
 
-export default function EventsPage() {
+function EventsPageContent() {
+  const searchParams = useSearchParams();
+  const initialSearch = searchParams.get("search") || "";
+  const initialCategory = searchParams.get("category") || "All categories";
+
   const [events, setEvents] = useState<EventRecord[]>([]);
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState("");
-  const [category, setCategory] = useState("All categories");
+  const [search, setSearch] = useState(initialSearch);
+  const [category, setCategory] = useState(initialCategory);
   const [city, setCity] = useState("All cities");
   const [sortBy, setSortBy] = useState("Latest first");
   const [hideSoldOut, setHideSoldOut] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
+
+  useEffect(() => {
+    setSearch(searchParams.get("search") || "");
+    setCategory(searchParams.get("category") || "All categories");
+  }, [searchParams]);
 
   useEffect(() => {
     let cancelled = false;
@@ -72,10 +82,15 @@ export default function EventsPage() {
         !q ||
         ev.name.toLowerCase().includes(q) ||
         ev.venue.toLowerCase().includes(q) ||
+        ev.city.toLowerCase().includes(q) ||
+        ev.organizerName.toLowerCase().includes(q) ||
         ev.category.toLowerCase().includes(q);
       const matchesCategory =
-        category === "All categories" || ev.category === category;
-      const matchesCity = city === "All cities" || ev.city === city;
+        category === "All categories" ||
+        ev.category.toLowerCase() === category.toLowerCase() ||
+        ev.category.toLowerCase() === category.toLowerCase().replace(/s$/, "");
+      const matchesCity =
+        city === "All cities" || ev.city.toLowerCase() === city.toLowerCase();
       const matchesSoldOut =
         !hideSoldOut || (ev.remainingSeats > 0 && ev.status !== "Sold out");
       return matchesSearch && matchesCategory && matchesCity && matchesSoldOut;
@@ -381,5 +396,19 @@ export default function EventsPage() {
 
       <Footer />
     </div>
+  );
+}
+
+export default function EventsPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex min-h-screen items-center justify-center bg-[#F7FAFA] text-sm text-[#5F7373]">
+          Loading events...
+        </div>
+      }
+    >
+      <EventsPageContent />
+    </Suspense>
   );
 }

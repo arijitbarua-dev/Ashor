@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 
-const PROTECTED_PREFIXES = ["/admin", "/organizer", "/attendee", "/payments"];
+const PROTECTED_PREFIXES = ["/admin", "/organizer", "/attendee", "/payments", "/profile"];
 
 export function middleware(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
@@ -26,6 +26,12 @@ export function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/admin/:path*", "/organizer/:path*", "/attendee/:path*", "/payments/:path*"],
+  matcher: [
+    "/admin/:path*",
+    "/organizer/:path*",
+    "/attendee/:path*",
+    "/payments/:path*",
+    "/profile/:path*",
+  ],
 };
 

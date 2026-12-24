@@ -9,22 +9,22 @@ export async function uploadPosterToImgbb(
   }
 
   const file = formData.get("image");
-  if (!file || !(file instanceof File)) {
+  if (!file || typeof (file as Blob).arrayBuffer !== "function") {
     return { error: "No image file provided." };
   }
 
   try {
-    const arrayBuffer = await file.arrayBuffer();
+    const arrayBuffer = await (file as Blob).arrayBuffer();
     const base64 = Buffer.from(arrayBuffer).toString("base64");
 
-    const body = new URLSearchParams();
-    body.append("image", base64);
+    const imgbbForm = new FormData();
+    imgbbForm.append("image", base64);
 
     const response = await fetch(
       `https://api.imgbb.com/1/upload?key=${encodeURIComponent(apiKey)}`,
       {
         method: "POST",
-        body,
+        body: imgbbForm,
       }
     );
 

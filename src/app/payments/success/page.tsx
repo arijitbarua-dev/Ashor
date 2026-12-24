@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { CheckCircle2, Download, Ticket } from "lucide-react";
+import { CheckCircle2, Ticket } from "lucide-react";
 import Navbar from "@/components/layout/Navbar";
 import Footer from "@/components/layout/Footer";
 import { Button } from "@/components/ui/button";
@@ -203,8 +203,8 @@ function PaymentSuccessContent() {
               </div>
             )}
 
-            <div className="mt-6 flex flex-col gap-3 sm:flex-row">
-              <Link href="/attendee/tickets" className="flex-1">
+            <div className="mt-6">
+              <Link href="/attendee/tickets" className="block">
                 <Button
                   type="button"
                   className="h-11 w-full gap-2 rounded-xl bg-[#12494B] text-sm font-semibold text-white hover:bg-[#0D3739]"
@@ -213,17 +213,6 @@ function PaymentSuccessContent() {
                   Go to my tickets
                 </Button>
               </Link>
-
-              <Button
-                type="button"
-                variant="outline"
-                disabled={!booking}
-                onClick={handleDownloadReceipt}
-                className="h-11 flex-1 gap-2 rounded-xl border-[#D5E0E0] bg-white text-sm font-semibold text-[#071414] hover:bg-gray-50"
-              >
-                <Download className="h-4 w-4" />
-                Download receipt
-              </Button>
             </div>
           </div>
         )}

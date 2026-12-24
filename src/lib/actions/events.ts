@@ -40,6 +40,8 @@ export async function getApprovedEventsAction(params?: {
   city?: string;
   sort?: string;
   hideSoldOut?: boolean;
+  upcomingOnly?: boolean;
+  limit?: number;
 }): Promise<EventRecord[]> {
   try {
     const qs = new URLSearchParams({ publicOnly: "true" });
@@ -52,6 +54,8 @@ export async function getApprovedEventsAction(params?: {
     }
     if (params?.sort) qs.set("sort", params.sort);
     if (params?.hideSoldOut) qs.set("hideSoldOut", "true");
+    if (params?.upcomingOnly) qs.set("upcomingOnly", "true");
+    if (params?.limit) qs.set("limit", String(params.limit));
 
     return await apiFetch<EventRecord[]>(`/events?${qs.toString()}`);
   } catch {

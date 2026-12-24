@@ -8,6 +8,7 @@ import {
   CreditCard,
   LayoutGrid,
   List,
+  LogOut,
   Plus,
   Search,
   Ticket,
@@ -209,38 +210,44 @@ export function AppSidebar() {
       <SidebarFooter className="px-4 pb-5 pt-3">
         <div className={cn("border-t border-dashed pt-4", theme.dividerClass)}>
           <div className="flex items-center gap-3">
-            {userImage ? (
-              <img
-                src={userImage}
-                alt={userName}
-                className="h-9 w-9 shrink-0 rounded-full object-cover"
-              />
-            ) : (
-              <div
-                className={cn(
-                  "flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold",
-                  theme.avatarFallbackClass
-                )}
-              >
-                {initials}
-              </div>
-            )}
+            <Link
+              href="/profile"
+              className="flex min-w-0 flex-1 items-center gap-3 rounded-lg transition-opacity hover:opacity-85"
+            >
+              {userImage ? (
+                <img
+                  src={userImage}
+                  alt={userName}
+                  className="h-9 w-9 shrink-0 rounded-full object-cover"
+                />
+              ) : (
+                <div
+                  className={cn(
+                    "flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold",
+                    theme.avatarFallbackClass
+                  )}
+                >
+                  {initials}
+                </div>
+              )}
 
-            <div className="min-w-0 flex-1">
               <p className={cn("truncate text-sm font-semibold leading-tight", theme.userNameClass)}>
                 {userName}
               </p>
-              <button
-                type="button"
-                onClick={handleLogout}
-                className={cn(
-                  "mt-0.5 text-xs underline underline-offset-2 transition-colors cursor-pointer",
-                  theme.logoutClass
-                )}
-              >
-                Log out
-              </button>
-            </div>
+            </Link>
+
+            <button
+              type="button"
+              onClick={handleLogout}
+              aria-label="Log out"
+              title="Log out"
+              className={cn(
+                "flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg transition-colors hover:bg-white/10",
+                theme.logoutClass
+              )}
+            >
+              <LogOut className="h-4 w-4" />
+            </button>
           </div>
         </div>
       </SidebarFooter>
