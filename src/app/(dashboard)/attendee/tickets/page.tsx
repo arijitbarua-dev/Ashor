@@ -1,7 +1,7 @@
-
 "use client";
 
-import { useState } from "react";
+import Link from "next/link";
+import { useEffect, useMemo, useState } from "react";
 import {
   Clock,
   Search,
@@ -23,95 +23,13 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { useSession } from "@/lib/auth-client";
+import {
+  getAttendeeBookingsAction,
+  type BookingRecord,
+} from "@/lib/actions/dashboard";
 
-type TicketStatus =
-  | "Paid"
-  | "Pending"
-  | "Approved"
-  | "Completed"
-  | "Cancelled";
-
-type TicketItem = {
-  id: number;
-  event: string;
-  date: string;
-  tickets: string;
-  bookingId: string;
-  payment: string;
-  paymentStatus: string;
-  status: TicketStatus;
-  action: string;
-  icon: string;
-  iconStyle: string;
-};
-
-const initialTickets: TicketItem[] = [
-  {
-    id: 1,
-    event: "Winter Frequencies",
-    date: "15 Jan 2027",
-    tickets: "2 × Front standing",
-    bookingId: "ASH-20419",
-    payment: "৳4,080",
-    paymentStatus: "Paid by card",
-    status: "Paid",
-    action: "View",
-    icon: "🌈",
-    iconStyle: "bg-emerald-100",
-  },
-  {
-    id: 2,
-    event: "Short Reel Festival",
-    date: "29 Jan 2027",
-    tickets: "2 × Day pass",
-    bookingId: "ASH-20402",
-    payment: "৳680",
-    paymentStatus: "Not paid yet",
-    status: "Pending",
-    action: "Pay now",
-    icon: "🎬",
-    iconStyle: "bg-lime-100",
-  },
-  {
-    id: 3,
-    event: "First Pot: clay workshop",
-    date: "9 Jan 2027",
-    tickets: "1 × Wheel seat",
-    bookingId: "ASH-20377",
-    payment: "৳1,840",
-    paymentStatus: "Paid by card",
-    status: "Approved",
-    action: "Open ticket",
-    icon: "🏺",
-    iconStyle: "bg-sky-100",
-  },
-  {
-    id: 4,
-    event: "Old Town Laughs",
-    date: "14 Nov 2026",
-    tickets: "1 × General",
-    bookingId: "ASH-19866",
-    payment: "৳540",
-    paymentStatus: "Paid by card",
-    status: "Completed",
-    action: "Receipt",
-    icon: "🎭",
-    iconStyle: "bg-amber-100",
-  },
-  {
-    id: 5,
-    event: "Old Town Food Trail",
-    date: "4 Dec 2026",
-    tickets: "2 × Trail pass",
-    bookingId: "ASH-19720",
-    payment: "৳1,480",
-    paymentStatus: "Refunded",
-    status: "Cancelled",
-    action: "Receipt",
-    icon: "🍕",
-    iconStyle: "bg-yellow-100",
-  },
-];
+type TicketStatus = BookingRecord["status"];
 
 const statusStyles: Record<TicketStatus, string> = {
   Paid: "bg-blue-100 text-blue-800 hover:bg-blue-100",
@@ -141,25 +59,52 @@ function StatusBadge({ status }: { status: TicketStatus }) {
 }
 
 export default function TicketsPage() {
+  const { data: session } = useSession();
+  const [tickets, setTickets] = useState<BookingRecord[]>([]);
+  const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("All statuses");
 
-  const filteredTickets = initialTickets.filter((ticket) => {
-    const matchesSearch =
-      ticket.event.toLowerCase().includes(search.toLowerCase()) ||
-      ticket.bookingId.toLowerCase().includes(search.toLowerCase());
+  useEffect(() => {
+    if (!session?.user?.email) {
+      setLoading(false);
+      return;
+    }
 
-    const matchesStatus =
-      statusFilter === "All statuses" ||
-      ticket.status === statusFilter;
+    let cancelled = false;
+    (async () => {
+      setLoading(true);
+      const data = await getAttendeeBookingsAction(session.user.email);
+      if (!cancelled) {
+        setTickets(data);
+        setLoading(false);
+      }
+    })();
 
-    return matchesSearch && matchesStatus;
-  });
+    return () => {
+      cancelled = true;
+    };
+  }, [session?.user?.email]);
+
+  const filteredTickets = useMemo(() => {
+    return tickets.filter((ticket) => {
+      const q = search.toLowerCase();
+      const matchesSearch =
+        ticket.eventName.toLowerCase().includes(q) ||
+        ticket.code.toLowerCase().includes(q);
+
+      const matchesStatus =
+        statusFilter === "All statuses" || ticket.status === statusFilter;
+
+      return matchesSearch && matchesStatus;
+    });
+  }, [tickets, search, statusFilter]);
+
+  const pendingTicket = tickets.find((t) => t.status === "Pending");
 
   return (
     <main className="min-h-screen bg-[#f1f5f4] px-4 py-6 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-[1200px]">
-
         {/* Page heading */}
         <div className="mb-5">
           <h1 className="text-2xl font-bold tracking-tight text-[#101b1b] sm:text-3xl">
@@ -171,24 +116,28 @@ export default function TicketsPage() {
         </div>
 
         {/* Payment reminder */}
-        <div className="mb-5 flex flex-col gap-3 rounded-xl bg-[#fff1ce] px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-start gap-2 text-sm text-[#69420b]">
-            <Clock size={16} className="mt-0.5 shrink-0" />
-            <p>
-              <span className="font-bold">
-                Short Reel Festival is not paid yet.
-              </span>{" "}
-              We hold your 2 seats for another 6:18.
-            </p>
-          </div>
+        {pendingTicket && (
+          <div className="mb-5 flex flex-col gap-3 rounded-xl bg-[#fff1ce] px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-2 text-sm text-[#69420b]">
+              <Clock size={16} className="mt-0.5 shrink-0" />
+              <p>
+                <span className="font-bold">
+                  {pendingTicket.eventName} is not paid yet.
+                </span>{" "}
+                Complete payment to confirm your seats.
+              </p>
+            </div>
 
-          <Button
-            size="sm"
-            className="w-full rounded-lg bg-[#071111] px-4 text-xs font-semibold text-white hover:bg-gray-800 sm:w-auto"
-          >
-            Pay ৳680
-          </Button>
-        </div>
+            <Link href={`/events/${pendingTicket.eventId}`}>
+              <Button
+                size="sm"
+                className="w-full rounded-lg bg-[#071111] px-4 text-xs font-semibold text-white hover:bg-gray-800 sm:w-auto"
+              >
+                Pay ৳{pendingTicket.total.toLocaleString()}
+              </Button>
+            </Link>
+          </div>
+        )}
 
         {/* Search and filter */}
         <div className="mb-4 flex flex-col gap-3 sm:flex-row">
@@ -249,81 +198,106 @@ export default function TicketsPage() {
             </TableHeader>
 
             <TableBody>
-              {filteredTickets.map((ticket) => (
-                <TableRow
-                  key={ticket.id}
-                  className="border-[#e7eded] hover:bg-[#fafcfc]"
-                >
-                  {/* Event */}
-                  <TableCell className="px-3 py-2">
-                    <div className="flex min-w-[190px] items-center gap-2">
-                      <div
-                        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-xl ${ticket.iconStyle}`}
-                      >
-                        {ticket.icon}
-                      </div>
-
-                      <div>
-                        <p className="text-sm font-semibold text-[#101b1b]">
-                          {ticket.event}
-                        </p>
-                        <p className="mt-0.5 text-xs text-gray-500">
-                          {ticket.date}
-                        </p>
-                      </div>
-                    </div>
-                  </TableCell>
-
-                  {/* Tickets */}
-                  <TableCell className="min-w-[145px]">
-                    <p className="text-sm font-medium text-gray-800">
-                      {ticket.tickets}
-                    </p>
-                    <p className="mt-0.5 text-xs text-gray-500">
-                      {ticket.bookingId}
-                    </p>
-                  </TableCell>
-
-                  {/* Payment */}
-                  <TableCell>
-                    <p className="text-sm font-bold text-[#101b1b]">
-                      {ticket.payment}
-                    </p>
-                    <p className="mt-0.5 text-xs text-gray-500">
-                      {ticket.paymentStatus}
-                    </p>
-                  </TableCell>
-
-                  {/* Status */}
-                  <TableCell>
-                    <StatusBadge status={ticket.status} />
-                  </TableCell>
-
-                  {/* Action */}
-                  <TableCell className="text-right">
-                    <Button
-                      size="sm"
-                      variant={
-                        ticket.action === "Pay now" ||
-                        ticket.action === "Open ticket"
-                          ? "default"
-                          : "outline"
-                      }
-                      className={`rounded-lg px-3 text-xs font-semibold ${
-                        ticket.action === "Pay now"
-                          ? "bg-lime-400 text-black hover:bg-lime-500"
-                          : ticket.action === "Open ticket"
-                            ? "bg-[#164b4b] text-white hover:bg-[#103b3b]"
-                            : "border-[#aabcbc] bg-white text-gray-900 hover:bg-gray-100"
-                      }`}
-                    >
-                      {ticket.action}
-                    </Button>
+              {loading && (
+                <TableRow>
+                  <TableCell
+                    colSpan={5}
+                    className="h-28 text-center text-sm text-gray-500"
+                  >
+                    Loading your tickets...
                   </TableCell>
                 </TableRow>
-              ))}
+              )}
 
-              {filteredTickets.length === 0 && (
+              {!loading &&
+                filteredTickets.map((ticket) => {
+                  const actionLabel =
+                    ticket.status === "Approved"
+                      ? "Open ticket"
+                      : ticket.status === "Completed"
+                        ? "Receipt"
+                        : "View";
+
+                  return (
+                    <TableRow
+                      key={ticket._id}
+                      className="border-[#e7eded] hover:bg-[#fafcfc]"
+                    >
+                      <TableCell className="px-3 py-2">
+                        <div className="flex min-w-[190px] items-center gap-2">
+                          {ticket.posterUrl ? (
+                            <img
+                              src={ticket.posterUrl}
+                              alt={ticket.eventName}
+                              className="h-10 w-10 shrink-0 rounded-lg object-cover"
+                            />
+                          ) : (
+                            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-emerald-100 text-sm font-bold text-emerald-900">
+                              {ticket.eventName.slice(0, 2).toUpperCase()}
+                            </div>
+                          )}
+
+                          <div>
+                            <p className="text-sm font-semibold text-[#101b1b]">
+                              {ticket.eventName}
+                            </p>
+                            <p className="mt-0.5 text-xs text-gray-500">
+                              {ticket.eventDate || "Date TBA"}
+                            </p>
+                          </div>
+                        </div>
+                      </TableCell>
+
+                      <TableCell className="min-w-[145px]">
+                        <p className="text-sm font-medium text-gray-800">
+                          {ticket.ticketsLabel}
+                        </p>
+                        <p className="mt-0.5 text-xs text-gray-500">
+                          {ticket.code}
+                        </p>
+                      </TableCell>
+
+                      <TableCell>
+                        <p className="text-sm font-bold text-[#101b1b]">
+                          ৳{ticket.total.toLocaleString()}
+                        </p>
+                        <p className="mt-0.5 text-xs text-gray-500">
+                          {ticket.status === "Cancelled"
+                            ? "Refunded"
+                            : ticket.status === "Pending"
+                              ? "Not paid yet"
+                              : "Paid by card"}
+                        </p>
+                      </TableCell>
+
+                      <TableCell>
+                        <StatusBadge status={ticket.status} />
+                      </TableCell>
+
+                      <TableCell className="text-right">
+                        <Link href={`/attendee/tickets/${ticket._id}`}>
+                          <Button
+                            size="sm"
+                            variant={
+                              actionLabel === "Open ticket"
+                                ? "default"
+                                : "outline"
+                            }
+                            className={`rounded-lg px-3 text-xs font-semibold ${
+                              actionLabel === "Open ticket"
+                                ? "bg-[#164b4b] text-white hover:bg-[#103b3b]"
+                                : "border-[#aabcbc] bg-white text-gray-900 hover:bg-gray-100"
+                            }`}
+                          >
+                            {actionLabel}
+                          </Button>
+                        </Link>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+
+              {!loading && filteredTickets.length === 0 && (
                 <TableRow>
                   <TableCell
                     colSpan={5}
@@ -339,76 +313,91 @@ export default function TicketsPage() {
 
         {/* Mobile ticket cards */}
         <div className="grid gap-3 md:hidden">
-          {filteredTickets.map((ticket) => (
-            <div
-              key={ticket.id}
-              className="rounded-xl border border-[#dce4e4] bg-white p-4 shadow-sm"
-            >
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex min-w-0 items-center gap-3">
-                  <div
-                    className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-lg text-2xl ${ticket.iconStyle}`}
-                  >
-                    {ticket.icon}
+          {!loading &&
+            filteredTickets.map((ticket) => {
+              const actionLabel =
+                ticket.status === "Approved"
+                  ? "Open ticket"
+                  : ticket.status === "Completed"
+                    ? "Receipt"
+                    : "View";
+
+              return (
+                <div
+                  key={ticket._id}
+                  className="rounded-xl border border-[#dce4e4] bg-white p-4 shadow-sm"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex min-w-0 items-center gap-3">
+                      {ticket.posterUrl ? (
+                        <img
+                          src={ticket.posterUrl}
+                          alt={ticket.eventName}
+                          className="h-12 w-12 shrink-0 rounded-lg object-cover"
+                        />
+                      ) : (
+                        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-emerald-100 text-sm font-bold text-emerald-900">
+                          {ticket.eventName.slice(0, 2).toUpperCase()}
+                        </div>
+                      )}
+
+                      <div className="min-w-0">
+                        <h3 className="truncate text-sm font-bold text-[#101b1b]">
+                          {ticket.eventName}
+                        </h3>
+                        <p className="mt-1 text-xs text-gray-500">
+                          {ticket.eventDate || "Date TBA"}
+                        </p>
+                      </div>
+                    </div>
+
+                    <StatusBadge status={ticket.status} />
                   </div>
 
-                  <div className="min-w-0">
-                    <h3 className="truncate text-sm font-bold text-[#101b1b]">
-                      {ticket.event}
-                    </h3>
-                    <p className="mt-1 text-xs text-gray-500">
-                      {ticket.date}
-                    </p>
+                  <div className="my-4 grid grid-cols-2 gap-3 border-y border-gray-100 py-3">
+                    <div>
+                      <p className="text-xs text-gray-500">Tickets</p>
+                      <p className="mt-1 text-sm font-medium text-gray-900">
+                        {ticket.ticketsLabel}
+                      </p>
+                      <p className="mt-1 text-xs text-gray-500">
+                        {ticket.code}
+                      </p>
+                    </div>
+
+                    <div>
+                      <p className="text-xs text-gray-500">Payment</p>
+                      <p className="mt-1 text-sm font-bold text-gray-900">
+                        ৳{ticket.total.toLocaleString()}
+                      </p>
+                      <p className="mt-1 text-xs text-gray-500">
+                        {ticket.status === "Pending"
+                          ? "Not paid yet"
+                          : "Paid by card"}
+                      </p>
+                    </div>
                   </div>
+
+                  <Link href={`/attendee/tickets/${ticket._id}`}>
+                    <Button
+                      size="sm"
+                      variant={
+                        actionLabel === "Open ticket" ? "default" : "outline"
+                      }
+                      className={`w-full rounded-lg text-sm font-semibold ${
+                        actionLabel === "Open ticket"
+                          ? "bg-[#164b4b] text-white hover:bg-[#103b3b]"
+                          : "border-[#aabcbc] bg-white text-gray-900 hover:bg-gray-100"
+                      }`}
+                    >
+                      {actionLabel}
+                    </Button>
+                  </Link>
                 </div>
+              );
+            })}
 
-                <StatusBadge status={ticket.status} />
-              </div>
-
-              <div className="my-4 grid grid-cols-2 gap-3 border-y border-gray-100 py-3">
-                <div>
-                  <p className="text-xs text-gray-500">Tickets</p>
-                  <p className="mt-1 text-sm font-medium text-gray-900">
-                    {ticket.tickets}
-                  </p>
-                  <p className="mt-1 text-xs text-gray-500">
-                    {ticket.bookingId}
-                  </p>
-                </div>
-
-                <div>
-                  <p className="text-xs text-gray-500">Payment</p>
-                  <p className="mt-1 text-sm font-bold text-gray-900">
-                    {ticket.payment}
-                  </p>
-                  <p className="mt-1 text-xs text-gray-500">
-                    {ticket.paymentStatus}
-                  </p>
-                </div>
-              </div>
-
-              <Button
-                size="sm"
-                variant={
-                  ticket.action === "Pay now" ||
-                  ticket.action === "Open ticket"
-                    ? "default"
-                    : "outline"
-                }
-                className={`w-full rounded-lg text-sm font-semibold ${
-                  ticket.action === "Pay now"
-                    ? "bg-lime-400 text-black hover:bg-lime-500"
-                    : ticket.action === "Open ticket"
-                      ? "bg-[#164b4b] text-white hover:bg-[#103b3b]"
-                      : "border-[#aabcbc] bg-white text-gray-900 hover:bg-gray-100"
-                }`}
-              >
-                {ticket.action}
-              </Button>
-            </div>
-          ))}
-
-          {filteredTickets.length === 0 && (
+          {!loading && filteredTickets.length === 0 && (
             <div className="rounded-xl border bg-white p-8 text-center text-sm text-gray-500">
               No tickets found.
             </div>
@@ -417,7 +406,7 @@ export default function TicketsPage() {
 
         {/* Footer */}
         <p className="mt-5 text-xs text-gray-500">
-          Showing {filteredTickets.length} of {initialTickets.length} bookings
+          Showing {filteredTickets.length} of {tickets.length} bookings
         </p>
       </div>
     </main>

@@ -1,32 +1,86 @@
 
 "use client";
 
+import { useEffect, useState } from "react";
+import { useParams, useRouter } from "next/navigation";
 import {
   Download,
-  ArrowLeft,
   Check,
   Circle,
-  CalendarDays,
-  MapPin,
-  Ticket,
   X,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Separator } from "@/components/ui/separator";
 import { QRCodeSVG } from "qrcode.react";
+import {
+  getBookingByIdAction,
+  updateBookingStatusAction,
+  type BookingRecord,
+} from "@/lib/actions/dashboard";
 
 export default function TicketDetailsPage() {
+  const params = useParams<{ id: string }>();
+  const router = useRouter();
+  const [record, setRecord] = useState<BookingRecord | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    if (!params?.id) return;
+    let cancelled = false;
+    (async () => {
+      setLoading(true);
+      const data = await getBookingByIdAction(params.id);
+      if (!cancelled) {
+        setRecord(data);
+        setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [params?.id]);
+
+  if (loading) {
+    return (
+      <main className="min-h-screen bg-[#f1f5f4] px-4 py-10 sm:px-6 lg:px-8">
+        <div className="mx-auto max-w-[1200px] text-sm text-gray-600">
+          Loading ticket details...
+        </div>
+      </main>
+    );
+  }
+
+  if (!record) {
+    return (
+      <main className="min-h-screen bg-[#f1f5f4] px-4 py-10 sm:px-6 lg:px-8">
+        <div className="mx-auto max-w-[1200px] rounded-xl border bg-white p-8 text-center">
+          <p className="text-sm font-semibold text-gray-900">Ticket not found.</p>
+          <Button
+            variant="outline"
+            className="mt-4"
+            onClick={() => router.push("/attendee/tickets")}
+          >
+            Back to my tickets
+          </Button>
+        </div>
+      </main>
+    );
+  }
+
   const booking = {
-    event: "First Pot: clay workshop",
-    organizer: "Workshop by Mati Studio",
-    date: "Sat 9 Jan 2027, 11:00 AM",
-    venue: "Mati Studio, Dhanmondi, Dhaka",
-    name: "Nusrat Jahan",
-    ticket: "1 × Wheel seat",
-    bookingId: "ASH-20377",
-    qrCode: "ASH-20377-FIRST-POT",
+    event: record.eventName,
+    organizer: record.organizerName ? `By ${record.organizerName}` : "Ashor Event",
+    date: `${record.eventDate || "Date TBA"}${record.eventStarts ? `, ${record.eventStarts}` : ""}`,
+    venue: `${record.eventVenue || "Venue TBA"}${record.eventCity ? `, ${record.eventCity}` : ""}`,
+    name: record.attendeeName,
+    ticket: record.ticketsLabel,
+    bookingId: record.code,
+    ticketCode: record.ticketCode,
+    qrCode: `${record.code}-${record.ticketCode}`,
+    total: record.total,
+    posterUrl: record.posterUrl,
+    status: record.status,
   };
 
   const steps = [
@@ -38,17 +92,17 @@ export default function TicketDetailsPage() {
     {
       title: "Paid",
       description: "Payment verified",
-      completed: true,
+      completed: ["Paid", "Approved", "Completed"].includes(record.status),
     },
     {
       title: "Approved",
       description: "QR ticket opens",
-      completed: true,
+      completed: ["Approved", "Completed"].includes(record.status),
     },
     {
       title: "Completed",
       description: "Checked in at the gate",
-      completed: false,
+      completed: record.status === "Completed",
     },
   ];
 
@@ -56,9 +110,11 @@ export default function TicketDetailsPage() {
     window.print();
   };
 
-  const handleCancel = () => {
-    // Connect your cancellation API here.
-    alert("Cancellation request initiated.");
+  const handleCancel = async () => {
+    const res = await updateBookingStatusAction(record._id, "Cancelled");
+    if (!res.error) {
+      setRecord({ ...record, status: "Cancelled" });
+    }
   };
 
   return (
@@ -72,7 +128,7 @@ export default function TicketDetailsPage() {
               Your ticket
             </h1>
             <p className="mt-1 text-sm text-gray-600">
-              Approved. Show this code at the gate.
+              Status: {booking.status}. Show this code at the gate.
             </p>
           </div>
 
@@ -88,9 +144,7 @@ export default function TicketDetailsPage() {
             <Button
               variant="outline"
               className="h-10 rounded-lg border-[#aabcbc] bg-white px-4 text-sm font-semibold text-gray-900 hover:bg-gray-100"
-              onClick={() => {
-                window.location.href = "/tickets";
-              }}
+              onClick={() => router.push("/attendee/tickets")}
             >
               Back to my tickets
             </Button>
@@ -107,11 +161,18 @@ export default function TicketDetailsPage() {
               {/* Left ticket section */}
               <div className="relative flex min-h-[280px] flex-col justify-between bg-[#164b4b] p-5 text-white sm:p-6 lg:p-7">
 
-                {/* Event organizer */}
                 <div className="flex items-center gap-3">
-                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-sky-100 text-3xl">
-                    🏺
-                  </div>
+                  {booking.posterUrl ? (
+                    <img
+                      src={booking.posterUrl}
+                      alt={booking.event}
+                      className="h-12 w-12 shrink-0 rounded-xl object-cover"
+                    />
+                  ) : (
+                    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-sky-100 text-sm font-bold text-[#164b4b]">
+                      {booking.event.slice(0, 2).toUpperCase()}
+                    </div>
+                  )}
 
                   <p className="text-sm font-medium text-[#d4e7e5]">
                     {booking.organizer}
@@ -173,7 +234,7 @@ export default function TicketDetailsPage() {
                 </div>
 
                 <p className="mt-3 text-sm font-bold tracking-wide text-[#101b1b]">
-                  7KQ2M
+                  {booking.ticketCode}
                 </p>
 
                 <p className="mt-1 max-w-[170px] text-xs leading-relaxed text-gray-600">
@@ -190,17 +251,18 @@ export default function TicketDetailsPage() {
             </h3>
 
             <p className="mt-3 text-sm leading-relaxed text-gray-600">
-              Cancel before 6 Jan, 11:00 AM for a full refund of ৳1,840.
-              Your seat goes back on sale.
+              Cancel before the event for a full refund of ৳
+              {booking.total.toLocaleString()}. Your seat goes back on sale.
             </p>
 
             <Button
               variant="outline"
+              disabled={booking.status === "Cancelled" || booking.status === "Completed"}
               onClick={handleCancel}
-              className="mt-3 h-10 w-full rounded-lg border-[#e9a49d] bg-white text-sm font-semibold text-[#b42318] hover:bg-red-50 hover:text-red-700"
+              className="mt-3 h-10 w-full rounded-lg border-[#e9a49d] bg-white text-sm font-semibold text-[#b42318] hover:bg-red-50 hover:text-red-700 disabled:opacity-50"
             >
               <X size={15} />
-              Cancel booking
+              {booking.status === "Cancelled" ? "Cancelled" : "Cancel booking"}
             </Button>
           </Card>
         </div>

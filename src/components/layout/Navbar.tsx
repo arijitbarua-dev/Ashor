@@ -3,17 +3,38 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { Menu } from "lucide-react";
+import { usePathname, useRouter } from "next/navigation";
+import { LogOut, Menu } from "lucide-react";
 
 import {
   Sheet,
   SheetContent,
   SheetTrigger,
 } from "@/components/ui/sheet";
+import { signOut, useSession } from "@/lib/auth-client";
+import { getOverviewPathByRole } from "@/lib/role-redirect";
+
+function getInitials(name?: string | null) {
+  const parts = (name || "U").trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
 
 export default function Navbar() {
   const pathname = usePathname();
+  const router = useRouter();
+  const { data: session } = useSession();
+
+  const user = session?.user as
+    | { name?: string | null; email?: string | null; image?: string | null; role?: string | null }
+    | undefined;
+  const dashboardHref = getOverviewPathByRole(user?.role);
+
+  const handleSignOut = async () => {
+    await signOut();
+    router.push("/login");
+    router.refresh();
+  };
 
   const navLinks = [
     { name: "Home", href: "/" },
@@ -66,21 +87,56 @@ export default function Navbar() {
           })}
         </div>
 
-        {/* Desktop Auth Buttons */}
+        {/* Desktop Auth / User Session */}
         <div className="hidden items-center gap-3 md:flex">
-          <Link
-            href="/login"
-            className="px-3 py-2 text-sm font-semibold text-gray-900 transition-colors hover:text-gray-600"
-          >
-            Log in
-          </Link>
+          {user ? (
+            <>
+              <Link
+                href={dashboardHref}
+                className="flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 transition-colors hover:bg-gray-100"
+              >
+                {user.image ? (
+                  <img
+                    src={user.image}
+                    alt={user.name || "User avatar"}
+                    className="h-8 w-8 rounded-full object-cover"
+                  />
+                ) : (
+                  <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[#174b4b] text-xs font-bold text-white">
+                    {getInitials(user.name)}
+                  </div>
+                )}
+                <span className="max-w-[140px] truncate text-sm font-semibold text-[#071313]">
+                  {user.name || user.email}
+                </span>
+              </Link>
 
-          <Link
-            href="/signup"
-            className="inline-flex h-10 items-center justify-center rounded-lg bg-[#071313] px-5 text-sm font-semibold text-white transition-colors hover:bg-[#174b4b]"
-          >
-            Sign up
-          </Link>
+              <button
+                type="button"
+                onClick={handleSignOut}
+                className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-gray-200 px-3 text-sm font-semibold text-gray-800 transition-colors hover:bg-gray-100"
+              >
+                <LogOut className="h-4 w-4" />
+                Sign out
+              </button>
+            </>
+          ) : (
+            <>
+              <Link
+                href="/login"
+                className="px-3 py-2 text-sm font-semibold text-gray-900 transition-colors hover:text-gray-600"
+              >
+                Log in
+              </Link>
+
+              <Link
+                href="/signup"
+                className="inline-flex h-10 items-center justify-center rounded-lg bg-[#071313] px-5 text-sm font-semibold text-white transition-colors hover:bg-[#174b4b]"
+              >
+                Sign up
+              </Link>
+            </>
+          )}
         </div>
 
         {/* Mobile Navigation */}
@@ -132,21 +188,56 @@ export default function Navbar() {
 
                 <div className="my-3 border-t border-gray-200" />
 
-                {/* Mobile Login */}
-                <Link
-                  href="/login"
-                  className="rounded-lg px-4 py-3 text-base font-semibold text-gray-900 hover:bg-gray-100"
-                >
-                  Log in
-                </Link>
+                {user ? (
+                  <>
+                    <Link
+                      href={dashboardHref}
+                      className="flex items-center gap-3 rounded-lg px-3 py-2.5 hover:bg-gray-100"
+                    >
+                      {user.image ? (
+                        <img
+                          src={user.image}
+                          alt={user.name || "User avatar"}
+                          className="h-9 w-9 rounded-full object-cover"
+                        />
+                      ) : (
+                        <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#174b4b] text-xs font-bold text-white">
+                          {getInitials(user.name)}
+                        </div>
+                      )}
+                      <span className="truncate text-sm font-semibold text-[#071313]">
+                        {user.name || user.email}
+                      </span>
+                    </Link>
 
-                {/* Mobile Sign Up */}
-                <Link
-                  href="/signup"
-                  className="flex h-11 w-full items-center justify-center rounded-lg bg-[#071313] text-base font-semibold text-white transition-colors hover:bg-[#174b4b]"
-                >
-                  Sign up
-                </Link>
+                    <button
+                      type="button"
+                      onClick={handleSignOut}
+                      className="flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-lg border border-gray-200 text-sm font-semibold text-gray-900 hover:bg-gray-100"
+                    >
+                      <LogOut className="h-4 w-4" />
+                      Sign out
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    {/* Mobile Login */}
+                    <Link
+                      href="/login"
+                      className="rounded-lg px-4 py-3 text-base font-semibold text-gray-900 hover:bg-gray-100"
+                    >
+                      Log in
+                    </Link>
+
+                    {/* Mobile Sign Up */}
+                    <Link
+                      href="/signup"
+                      className="flex h-11 w-full items-center justify-center rounded-lg bg-[#071313] text-base font-semibold text-white transition-colors hover:bg-[#174b4b]"
+                    >
+                      Sign up
+                    </Link>
+                  </>
+                )}
 
               </div>
             </SheetContent>

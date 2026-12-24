@@ -13,7 +13,7 @@ import {
   getApprovedEventByIdAction,
   type EventRecord,
 } from "@/lib/actions/events";
-import { createBookingAction } from "@/lib/actions/dashboard";
+import { checkExistingBookingAction } from "@/lib/actions/dashboard";
 
 export default function EventDetailsPage() {
   const params = useParams<{ id: string }>();
@@ -25,7 +25,7 @@ export default function EventDetailsPage() {
   const [selectedTierId, setSelectedTierId] = useState<string>("");
   const [quantity, setQuantity] = useState(1);
   const [bookingLoading, setBookingLoading] = useState(false);
-  const [bookingMessage, setBookingMessage] = useState<string | null>(null);
+  const [alreadyBooked, setAlreadyBooked] = useState(false);
   const [bookingError, setBookingError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -47,6 +47,26 @@ export default function EventDetailsPage() {
     };
   }, [params?.id]);
 
+  useEffect(() => {
+    if (!params?.id || !session?.user?.email) {
+      setAlreadyBooked(false);
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      const check = await checkExistingBookingAction(
+        params.id,
+        session.user.email
+      );
+      if (!cancelled) {
+        setAlreadyBooked(Boolean(check.booked));
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [params?.id, session?.user?.email]);
+
   const selectedTier =
     event?.tiers.find((t) => t.id === selectedTierId) || event?.tiers[0];
   const tierRemaining = selectedTier
@@ -65,32 +85,36 @@ export default function EventDetailsPage() {
       router.push("/login");
       return;
     }
+    if (alreadyBooked) return;
 
     setBookingError(null);
-    setBookingMessage(null);
     setBookingLoading(true);
 
     try {
-      const res = await createBookingAction({
-        eventId: event._id,
-        tierId: selectedTier.id,
-        quantity: safeQty,
-        attendeeName: session.user.name || "Attendee",
-        attendeeEmail: session.user.email || "",
+      const res = await fetch("/api/checkout_sessions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          eventId: event._id,
+          tierId: selectedTier.id,
+          quantity: safeQty,
+          attendeeName: session.user.name || "Attendee",
+          attendeeEmail: session.user.email || "",
+        }),
       });
 
-      if (res.error || !res.data) {
-        setBookingError(res.error || "Could not complete booking.");
+      const data = await res.json();
+      if (!res.ok || !data?.url) {
+        if (res.status === 409) {
+          setAlreadyBooked(true);
+        }
+        setBookingError(data?.error || "Could not start Stripe checkout.");
         return;
       }
 
-      setBookingMessage(
-        `Booking ${res.data.code} confirmed! Your ticket code is ${res.data.ticketCode}.`
-      );
-
-      // Refresh event seat counts
-      const refreshed = await getApprovedEventByIdAction(event._id);
-      if (refreshed) setEvent(refreshed);
+      window.location.href = data.url;
+    } catch {
+      setBookingError("Could not connect to payment gateway.");
     } finally {
       setBookingLoading(false);
     }
@@ -348,23 +372,31 @@ export default function EventDetailsPage() {
                   </p>
                 )}
 
-                {bookingMessage && (
+                {alreadyBooked && (
                   <p className="mt-3 rounded-lg border border-[#D4E8A8] bg-[#EDF5D9] px-3 py-2 text-xs font-medium text-[#4E6D13]">
-                    {bookingMessage}
+                    You have already purchased a ticket for this event.{" "}
+                    <Link
+                      href="/attendee/tickets"
+                      className="font-bold underline"
+                    >
+                      View my tickets
+                    </Link>
                   </p>
                 )}
 
                 <Button
                   type="button"
-                  disabled={tierRemaining === 0 || bookingLoading}
+                  disabled={tierRemaining === 0 || bookingLoading || alreadyBooked}
                   onClick={handleBook}
                   className="mt-4 h-11 w-full rounded-xl bg-[#A9DF32] text-sm font-semibold text-[#071414] hover:bg-[#98CE25] disabled:opacity-50"
                 >
-                  {bookingLoading
-                    ? "Processing..."
-                    : tierRemaining === 0
-                      ? "Sold out"
-                      : "Continue to payment"}
+                  {alreadyBooked
+                    ? "Already booked"
+                    : bookingLoading
+                      ? "Redirecting to Stripe..."
+                      : tierRemaining === 0
+                        ? "Sold out"
+                        : "Continue to payment"}
                 </Button>
 
                 <p className="mt-2.5 text-center text-[11px] text-[#6B7F7F]">

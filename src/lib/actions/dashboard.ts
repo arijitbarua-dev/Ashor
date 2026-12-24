@@ -48,6 +48,12 @@ export interface BookingRecord {
   ticketCode: string;
   eventId: string;
   eventName: string;
+  eventDate?: string;
+  eventStarts?: string;
+  eventVenue?: string;
+  eventCity?: string;
+  posterUrl?: string;
+  organizerName?: string;
   organizerEmail: string;
   attendeeName: string;
   attendeeEmail: string;
@@ -55,9 +61,22 @@ export interface BookingRecord {
   tierName: string;
   quantity: number;
   ticketsLabel: string;
+  subtotal?: number;
+  serviceFee?: number;
   total: number;
   status: "Paid" | "Approved" | "Pending" | "Cancelled" | "Completed";
   createdAt?: string;
+}
+
+export interface AttendeeOverviewData {
+  stats: {
+    upcomingBookingsCount: number;
+    totalTickets: number;
+    totalSpent: number;
+    eventsAttendedCount: number;
+  };
+  featuredBooking: BookingRecord | null;
+  recentBookings: BookingRecord[];
 }
 
 export interface PaymentRecord {
@@ -257,5 +276,58 @@ export async function createBookingAction(payload: {
     return { data };
   } catch (err) {
     return { error: err instanceof Error ? err.message : "Failed to create booking" };
+  }
+}
+
+export async function checkExistingBookingAction(
+  eventId: string,
+  attendeeEmail?: string
+): Promise<{ booked: boolean; booking?: BookingRecord | null }> {
+  if (!eventId || !attendeeEmail) return { booked: false };
+  try {
+    return await apiFetch<{ booked: boolean; booking?: BookingRecord | null }>(
+      `/bookings/check-existing?eventId=${encodeURIComponent(
+        eventId
+      )}&attendeeEmail=${encodeURIComponent(attendeeEmail)}`
+    );
+  } catch {
+    return { booked: false };
+  }
+}
+
+export async function getAttendeeOverviewAction(
+  attendeeEmail?: string
+): Promise<AttendeeOverviewData | null> {
+  if (!attendeeEmail) return null;
+  try {
+    return await apiFetch<AttendeeOverviewData>(
+      `/attendee/overview?attendeeEmail=${encodeURIComponent(attendeeEmail)}`
+    );
+  } catch {
+    return null;
+  }
+}
+
+export async function getAttendeeBookingsAction(
+  attendeeEmail?: string
+): Promise<BookingRecord[]> {
+  if (!attendeeEmail) return [];
+  try {
+    return await apiFetch<BookingRecord[]>(
+      `/bookings?attendeeEmail=${encodeURIComponent(attendeeEmail)}`
+    );
+  } catch {
+    return [];
+  }
+}
+
+export async function getBookingByIdAction(
+  id: string
+): Promise<BookingRecord | null> {
+  if (!id) return null;
+  try {
+    return await apiFetch<BookingRecord>(`/bookings/${encodeURIComponent(id)}`);
+  } catch {
+    return null;
   }
 }
